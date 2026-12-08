@@ -275,7 +275,11 @@ def main():
     if MANIFEST.find("application").get(ANDROID_NS + "icon"):
         assert "android:icon" in manifest["stdout"] and "android:roundIcon" in manifest["stdout"]
         assert badging["stdout"].count("application-icon-") >= 5
-    predecessor = release / ("storeclean-1.1.0.apk" if VERSION == "1.1.1" else "storeclean-1.0.0.apk")
+    predecessor_version = {
+        "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4", "1.1.4": "1.1.3",
+        "1.1.3": "1.1.2", "1.1.2": "1.1.1", "1.1.1": "1.1.0",
+    }.get(VERSION, "1.0.0")
+    predecessor = release / f"storeclean-{predecessor_version}.apk"
     continuity = {"status": "baseline APK not present"}
     if predecessor.is_file():
         baseline_signing = run(["java", "-jar", BUILD_TOOLS / "lib/apksigner.jar", "verify", "--print-certs", predecessor])

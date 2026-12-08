@@ -2,7 +2,9 @@
 
 StoreClean 是一个面向 Android 应用商店的 LSPosed 模块。项目目标、受控设置及详细验收条件见 [`CORE_REQUIREMENTS.md`](CORE_REQUIREMENTS.md)；APK 静态分析与运行记录见 [`analysis/REPORT.md`](analysis/REPORT.md) 和 [`analysis/RUNTIME_VALIDATION.md`](analysis/RUNTIME_VALIDATION.md)。
 
-当前正式版 **1.1.1**：新增本地裁剪的头像图标，固定开关策略及入口拦截目标保持不变；重复审查后补强方法与类结构校验、构建完整性和证据管理。模块屏蔽小米应用商店左侧水果活动入口，固定 15 个功能设置开关；安全检测开关保持原逻辑。已登记 4.126.10、4.126.s.1、4.126.s.2、4.127.11；未登记 4.x 版本只在完整结构检查通过后尝试启用。2026-10-15，1.1.0 已在 4.127.11 上确认入口消失、开关正常；见 [`analysis/COMPATIBILITY_1.1.0.md`](analysis/COMPATIBILITY_1.1.0.md)。1.1.1 尚未安装到手机；最新审查范围见 [`analysis/REVIEW_2026-10-15.md`](analysis/REVIEW_2026-10-15.md)。
+**旧版兼容记录**：4.126.10、4.126.s.1、4.126.s.2、4.127.11 使用原有策略，屏蔽左侧水果活动入口、固定 15 个功能设置开关，安全检测保持原逻辑。2026-10-15，1.1.0 已在 4.127.11 上确认入口消失、开关正常；见 [`analysis/COMPATIBILITY_1.1.0.md`](analysis/COMPATIBILITY_1.1.0.md)。历史审查范围见 [`analysis/REVIEW_2026-10-15.md`](analysis/REVIEW_2026-10-15.md)。
+
+**StoreClean 1.1.7**：4.131.10 保留 13 项关闭锁定，并在「功能设置」和「个性化服务」页只读显示原本隐藏的已声明开关。显示钩子注册失败不再撤销既有锁定，重复键和非开关控件不参与显示。未登记 4.x 仍按设置键逐项适配。见 [模块说明](module/README.md)。
 
 ## 项目结构
 

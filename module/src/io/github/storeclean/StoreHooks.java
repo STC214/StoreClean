@@ -12,8 +12,13 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import org.xmlpull.v1.XmlPullParser;
 
 /** Registered versions and structurally compatible 4.x candidates; no direct storage edits. */
@@ -40,7 +45,6 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             return;
         }
         initialized = true;
-        List<XC_MethodHook.Unhook> installed = new ArrayList<>();
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(Policy.TARGET, 0);
             boolean registered = Policy.supports(info.versionName, info.versionCode);
@@ -48,50 +52,257 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 XposedBridge.log(PREFIX + "unsupported version: " + info.versionName);
                 return;
             }
-            validateSettingsSchema(context);
-            // Resolve the complete plan before installing: missing mandatory targets fail closed.
-            List<Binding> plan = resolve(loader);
-            for (Binding binding : plan) {
-                installed.add(XposedBridge.hookMethod(binding.method, binding.callback));
-            }
-            XposedBridge.log(PREFIX + "active version=" + info.versionName
-                    + " hooks=" + installed.size() + " controlled writes=blocked"
-                    + " profile=" + (registered ? "registered" : "structural") + " schema=16");
-        } catch (Throwable failure) {
-            for (XC_MethodHook.Unhook hook : installed) {
-                try {
-                    hook.unhook();
-                } catch (Throwable cleanupFailure) {
-                    XposedBridge.log(PREFIX + "unhook failure: " + cleanupFailure);
+            boolean snapshot = Policy.usesSnapshot(info.versionName);
+            Map<String, Boolean> preferences;
+            if (registered) {
+                validateSettingsSchema(context, snapshot);
+                if (snapshot) {
+                    validatePersonalizedSetting(context);
+                }
+                preferences = Policy.preferences(snapshot);
+            } else {
+                preferences = discoverAdaptivePreferences(context);
+                if (preferences.isEmpty()) {
+                    XposedBridge.log(PREFIX + "adaptive: no confirmed switch keys; no hooks registered");
+                    return;
                 }
             }
+            // Never report a switch as locked if the common read/write or AndroidX points are unverified.
+            List<Binding> plan = resolve(loader, snapshot, !registered, preferences);
+            int lockedHooks = installBindings(plan);
+            int revealHooks = installVisibilityBindings(context, loader);
+            XposedBridge.log(PREFIX + "active version=" + info.versionName
+                    + " hooks=" + (lockedHooks + revealHooks) + " controlled writes=blocked"
+                    + " profile=" + (snapshot ? "snapshot-off-only" : registered ? "registered" : "adaptive")
+                    + " schema=" + (registered ? (snapshot ? "17" : "16") : "per-key")
+                    + " locked=" + preferences.size() + " revealHooks=" + revealHooks);
+            if (!registered) {
+                List<String> skipped = new ArrayList<>(Policy.preferences(true).keySet());
+                skipped.removeAll(preferences.keySet());
+                XposedBridge.log(PREFIX + "adaptive confirmed=" + preferences.keySet() + " skipped=" + skipped);
+            }
+        } catch (Throwable failure) {
             XposedBridge.log(PREFIX + "initialization aborted: " + failure);
+            logCleanupFailures(failure);
         }
     }
 
-    private List<Binding> resolve(ClassLoader loader) throws Exception {
+    private static int installBindings(List<Binding> plan) {
+        return HookBatch.install(plan, binding -> XposedBridge.hookMethod(binding.method, binding.callback),
+                XC_MethodHook.Unhook::unhook);
+    }
+
+    private static int installVisibilityBindings(Context context, ClassLoader loader) {
+        try {
+            List<Binding> reveal = new ArrayList<>();
+            addVisibilityBindings(reveal, context, loader);
+            return installBindings(reveal);
+        } catch (Exception | LinkageError unavailable) {
+            XposedBridge.log(PREFIX + "hidden switch display skipped: " + unavailable);
+            logCleanupFailures(unavailable);
+            return 0;
+        }
+    }
+
+    private static void logCleanupFailures(Throwable failure) {
+        for (Throwable cleanup : failure.getSuppressed()) {
+            XposedBridge.log(PREFIX + "unhook failure: " + cleanup);
+        }
+    }
+
+    private static void addVisibilityBindings(List<Binding> plan, Context context, ClassLoader loader)
+            throws Exception {
+        Map<Integer, Set<String>> screens = new LinkedHashMap<>();
+        for (String name : new String[] {"function_settings", "recommend_settings"}) {
+            int id = context.getResources().getIdentifier(name, "xml", Policy.TARGET);
+            if (id != 0) {
+                AdaptiveTargets targets = new AdaptiveTargets();
+                readSettingsXml(context, id, targets::observe);
+                Set<String> keys = targets.switchKeys();
+                if (!keys.isEmpty()) {
+                    screens.put(id, keys);
+                }
+            }
+        }
+        if (screens.isEmpty()) {
+            return;
+        }
+        Class<?> preference = Class.forName("androidx.preference.Preference", false, loader);
+        Class<?> state = Class.forName("androidx.preference.TwoStatePreference", false, loader);
+        Class<?> fragment = preferenceFragment(loader);
+        if (!preference.isAssignableFrom(fragment.getMethod("findPreference", CharSequence.class).getReturnType())
+                || !preference.isAssignableFrom(state)) {
+            throw new IllegalStateException("Unexpected switch screen contract");
+        }
+        requireReturn(preference.getMethod("isVisible"), boolean.class);
+        Method setVisible = preference.getDeclaredMethod("setVisible", boolean.class);
+        Method notify = preference.getDeclaredMethod("notifyChanged");
+        requireReturn(notify, void.class);
+        notify.setAccessible(true);
+        SwitchVisibility visibility = new SwitchVisibility();
+        Map<Object, Set<String>> enrolled = Collections.synchronizedMap(new WeakHashMap<>());
+
+        add(plan, fragment.getDeclaredMethod("addPreferencesFromResource", int.class),
+                onScreenInflated(screens, enrolled, state, setVisible, visibility, false));
+        add(plan, fragment.getDeclaredMethod("setPreferencesFromResource", int.class, String.class),
+                onScreenInflated(screens, enrolled, state, setVisible, visibility, true));
+        add(plan, fragment.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class),
+                new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                        revealScreen(param.thisObject, enrolled.get(param.thisObject), state, setVisible, visibility);
+                    }
+                });
+        add(plan, setVisible, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                boolean oldDisplayOnly = visibility.displayOnly(param.thisObject);
+                if (visibility.keepVisible(param.thisObject, (Boolean) param.args[0])) {
+                    param.args[0] = true;
+                    param.setObjectExtra("refresh", oldDisplayOnly != visibility.displayOnly(param.thisObject));
+                }
+            }
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                if (Boolean.TRUE.equals(param.getObjectExtra("refresh"))) {
+                    notify.invoke(param.thisObject);
+                }
+            }
+        });
+        add(plan, preference.getDeclaredMethod("isEnabled"), new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (visibility.displayOnly(param.thisObject)) {
+                    param.setResult(false);
+                }
+            }
+        });
+        add(plan, preference.getDeclaredMethod("callChangeListener", Object.class), new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (visibility.displayOnly(param.thisObject)) {
+                    param.setResult(false);
+                }
+            }
+        });
+    }
+
+    private static Class<?> preferenceFragment(ClassLoader loader) throws ReflectiveOperationException {
+        try {
+            return Class.forName("androidx.preference.PreferenceFragmentCompat", false, loader);
+        } catch (ClassNotFoundException obfuscated) {
+            return Class.forName("androidx.preference.g", false, loader);
+        }
+    }
+
+    private static XC_MethodHook onScreenInflated(Map<Integer, Set<String>> screens,
+            Map<Object, Set<String>> enrolled, Class<?> state, Method setVisible,
+            SwitchVisibility visibility, boolean replaced) {
+        return new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                if (param.hasThrowable()) {
+                    return;
+                }
+                Object fragment = param.thisObject;
+                if (replaced) {
+                    enrolled.remove(fragment);
+                }
+                Set<String> declared = screens.get(param.args[0]);
+                if (declared != null) {
+                    enrolled.computeIfAbsent(fragment, ignored -> new LinkedHashSet<>()).addAll(declared);
+                    if (XposedHelpers.callMethod(fragment, "getView") != null) {
+                        revealScreen(fragment, enrolled.get(fragment), state, setVisible, visibility);
+                    }
+                }
+            }
+        };
+    }
+
+    private static void revealScreen(Object page, Set<String> keys, Class<?> state, Method setVisible,
+            SwitchVisibility visibility) throws Throwable {
+        if (keys == null) {
+            return;
+        }
+        List<String> shown = new ArrayList<>();
+        for (String key : keys) {
+            Object row = XposedHelpers.callMethod(page, "findPreference", key);
+            if (state.isInstance(row)) {
+                boolean visible = (Boolean) XposedHelpers.callMethod(row, "isVisible");
+                visibility.track(row, visible);
+                if (!visible) {
+                    XposedBridge.invokeOriginalMethod(setVisible, row, new Object[] {true});
+                    shown.add(key);
+                }
+            }
+        }
+        if (!shown.isEmpty()) {
+            XposedBridge.log(PREFIX + "revealed read-only switches=" + shown);
+        }
+    }
+
+    private List<Binding> resolve(ClassLoader loader, boolean snapshot, boolean adaptive,
+            Map<String, Boolean> preferences) throws Exception {
         List<Binding> plan = new ArrayList<>();
         Class<?> prefs = Class.forName("com.xiaomi.market.util.PrefUtils", false, loader);
         Class<?> files = Class.forName("[Lcom.xiaomi.market.util.PrefUtils$PrefFile;", false, loader);
         add(plan, prefs.getDeclaredMethod("getBoolean", String.class, boolean.class, files),
-                preferenceRead());
+                preferenceRead(preferences));
         add(plan, prefs.getDeclaredMethod("setBoolean", String.class, boolean.class, files),
-                preferenceWrite(false));
+                preferenceWrite(preferences, false));
         add(plan, prefs.getDeclaredMethod("setBooleanSync", String.class, boolean.class, files),
-                preferenceWrite(true));
+                preferenceWrite(preferences, true));
 
-        Class<?> settings = Class.forName("com.xiaomi.market.util.SettingsUtils", false, loader);
-        for (Map.Entry<String, Boolean> entry : Policy.GETTERS.entrySet()) {
-            Method method = settings.getDeclaredMethod(entry.getKey());
-            requireReturn(method, boolean.class);
-            add(plan, method, constant(entry.getValue()));
+        if (adaptive) {
+            addAdaptiveGetters(plan, loader, preferences);
+        } else {
+            Class<?> settings = Class.forName("com.xiaomi.market.util.SettingsUtils", false, loader);
+            for (Map.Entry<String, Boolean> entry : Policy.getters(snapshot).entrySet()) {
+                Method method = settings.getDeclaredMethod(entry.getKey());
+                requireReturn(method, boolean.class);
+                add(plan, method, constant(entry.getValue()));
+            }
+            addOrchardBindings(plan, loader, snapshot);
         }
+        addPreferenceBindings(plan, loader, preferences, snapshot, adaptive);
+        return plan;
+    }
+
+    private static void addAdaptiveGetters(List<Binding> plan, ClassLoader loader, Map<String, Boolean> preferences) {
+        for (Map.Entry<String, Boolean> entry : Policy.getters(true).entrySet()) {
+            if (preferences.containsKey(AdaptiveTargets.keyForGetter(entry.getKey()))) {
+                addOptionalGetter(plan, loader, "com.xiaomi.market.util.SettingsUtils", entry.getKey(),
+                        entry.getValue());
+            }
+        }
+        if (preferences.containsKey("pref_key_orchard")) {
+            addOptionalGetter(plan, loader, "com.xiaomi.market.util.OrchardEntranceManager", "isUserSwitchOn", false);
+        }
+    }
+
+    private static void addOptionalGetter(List<Binding> plan, ClassLoader loader, String owner,
+            String name, boolean value) {
+        try {
+            Class<?> type = Class.forName(owner, false, loader);
+            add(plan, type.getDeclaredMethod(name), constant(value));
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            XposedBridge.log(PREFIX + "adaptive getter skipped: " + name + " (" + unavailable + ")");
+        }
+    }
+
+    private static void addOrchardBindings(List<Binding> plan, ClassLoader loader, boolean snapshot) throws Exception {
         Class<?> orchard = Class.forName("com.xiaomi.market.util.OrchardEntranceManager", false, loader);
         add(plan, orchard.getDeclaredMethod("isOpen"), constant(false));
         add(plan, orchard.getDeclaredMethod("reopen"), constant(null));
         Class<?> sdk = Class.forName("com.xiaomi.market.incentive.orchard.OrchardSdkHelper", false, loader);
         for (Method method : resolveOrchardMethods(sdk)) {
             add(plan, method, constant(null));
+        }
+        if (snapshot) {
+            // When the settings row is hidden, the app can ignore the stored orchard switch.
+            add(plan, orchard.getDeclaredMethod("isUserSwitchOn"), constant(false));
+            return; // Do not suppress the generic entrance view used by non-orchard campaigns.
         }
         Class<?> manager = Class.forName("com.xiaomi.market.util.EntranceManager", false, loader);
         add(plan, manager.getDeclaredMethod("getEntranceConfig"), constant(null));
@@ -115,14 +326,22 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             }
         });
 
+    }
+
+    private static void addPreferenceBindings(List<Binding> plan, ClassLoader loader,
+            Map<String, Boolean> preferences, boolean snapshot, boolean adaptive) throws Exception {
         Class<?> preference = Class.forName("androidx.preference.Preference", false, loader);
+        Class<?> state = Class.forName("androidx.preference.TwoStatePreference", false, loader);
+        if (!preference.isAssignableFrom(state)) {
+            throw new IllegalStateException("Unexpected boolean preference base class");
+        }
         requireReturn(preference.getMethod("getKey"), String.class);
         requireReturn(preference.getMethod("setEnabled", boolean.class), void.class);
         add(plan, preference.getDeclaredMethod("getPersistedBoolean", boolean.class),
                 new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        Boolean desired = desiredForPreference(param.thisObject);
+                        Boolean desired = desiredForPreference(preferences, param.thisObject);
                         if (desired != null) {
                             param.setResult(desired);
                         }
@@ -132,24 +351,76 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (desiredForPreference(param.thisObject) != null) {
+                        if (desiredForPreference(preferences, param.thisObject) != null) {
                             param.setResult(true);
                         }
                     }
                 });
-        Class<?> state = Class.forName("androidx.preference.TwoStatePreference", false, loader);
         add(plan, state.getDeclaredMethod("setChecked", boolean.class), new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                Boolean desired = desiredForPreference(param.thisObject);
+                Boolean desired = desiredForPreference(preferences, param.thisObject);
                 if (desired != null) {
                     param.args[0] = desired;
                 }
             }
         });
 
+        if (adaptive) {
+            addAdaptiveRowBindings(plan, preference, state, preferences);
+            return;
+        }
         Class<?> fragment = Class.forName(
                 "com.xiaomi.market.business_ui.settings.function.FunctionSettingsFragment", false, loader);
+        addPreferenceFragmentBindings(plan, fragment, preference, state, preferences);
+        if (snapshot) {
+            Class<?> recommend = Class.forName(
+                    "com.xiaomi.market.business_ui.settings.recommend.RecommendSettingsFragment", false, loader);
+            addPreferenceFragmentBindings(plan, recommend, preference, state,
+                    Collections.singletonMap(Policy.PERSONALIZED_KEY, false));
+        }
+    }
+
+    private static void addAdaptiveRowBindings(List<Binding> plan, Class<?> preference, Class<?> state,
+            Map<String, Boolean> preferences) throws Exception {
+        add(plan, preference.getDeclaredMethod("onAttached"), new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                lockAdaptiveRow(param.thisObject, state, preferences);
+            }
+        });
+        add(plan, preference.getDeclaredMethod("setEnabled", boolean.class), new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (adaptiveRowValue(param.thisObject, state, preferences) != null) {
+                    param.args[0] = false;
+                }
+            }
+        });
+        add(plan, preference.getDeclaredMethod("callChangeListener", Object.class), new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (adaptiveRowValue(param.thisObject, state, preferences) != null) {
+                    param.setResult(false);
+                }
+            }
+        });
+    }
+
+    private static Boolean adaptiveRowValue(Object row, Class<?> state, Map<String, Boolean> preferences) {
+        return state.isInstance(row) ? desiredForPreference(preferences, row) : null;
+    }
+
+    private static void lockAdaptiveRow(Object row, Class<?> state, Map<String, Boolean> preferences) {
+        Boolean value = adaptiveRowValue(row, state, preferences);
+        if (value != null) {
+            XposedHelpers.callMethod(row, "setChecked", value);
+            XposedHelpers.callMethod(row, "setEnabled", false);
+        }
+    }
+
+    private static void addPreferenceFragmentBindings(List<Binding> plan, Class<?> fragment,
+            Class<?> preference, Class<?> state, Map<String, Boolean> preferences) throws Exception {
         if (!preference.isAssignableFrom(fragment.getMethod("findPreference", CharSequence.class).getReturnType())) {
             throw new IllegalStateException("Unexpected findPreference return type");
         }
@@ -157,7 +428,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (desiredForPreference(param.args[0]) != null) {
+                        if (adaptiveRowValue(param.args[0], state, preferences) != null) {
                             param.setResult(false);
                         }
                     }
@@ -166,17 +437,19 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        for (Map.Entry<String, Boolean> entry : Policy.PREFERENCES.entrySet()) {
-                            Object item = XposedHelpers.callMethod(
-                                    param.thisObject, "findPreference", entry.getKey());
-                            if (item != null) {
-                                XposedHelpers.callMethod(item, "setChecked", entry.getValue());
-                                XposedHelpers.callMethod(item, "setEnabled", false);
-                            }
-                        }
+                        lockPreferenceRows(param.thisObject, state, preferences);
                     }
                 });
-        return plan;
+    }
+
+    private static void lockPreferenceRows(Object fragment, Class<?> state, Map<String, Boolean> preferences) {
+        for (Map.Entry<String, Boolean> entry : preferences.entrySet()) {
+            Object item = XposedHelpers.callMethod(fragment, "findPreference", entry.getKey());
+            if (state.isInstance(item)) {
+                XposedHelpers.callMethod(item, "setChecked", entry.getValue());
+                XposedHelpers.callMethod(item, "setEnabled", false);
+            }
+        }
     }
 
     private static List<Method> resolveOrchardMethods(Class<?> sdk) throws Exception {
@@ -219,7 +492,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         }
     }
 
-    private static void validateSettingsSchema(Context context) throws Exception {
+    private static void validateSettingsSchema(Context context, boolean snapshot) throws Exception {
         int id = context.getResources().getIdentifier("function_settings", "xml", Policy.TARGET);
         if (id == 0) {
             throw new IllegalStateException("Missing function_settings resource");
@@ -248,16 +521,58 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         } finally {
             parser.close();
         }
-        if (group != 3 || !Policy.matchesSettingsSchema(keys, groups)) {
+        if (group != 3 || !Policy.matchesSettingsSchema(keys, groups, snapshot)) {
             throw new IllegalStateException("Settings schema changed: " + keys);
         }
     }
 
-    private static XC_MethodHook preferenceRead() {
+    private static Map<String, Boolean> discoverAdaptivePreferences(Context context) throws Exception {
+        AdaptiveTargets targets = new AdaptiveTargets();
+        for (String menu : new String[] {"function_settings", "recommend_settings"}) {
+            int id = context.getResources().getIdentifier(menu, "xml", Policy.TARGET);
+            if (id == 0) {
+                XposedBridge.log(PREFIX + "adaptive XML not found: " + menu);
+                continue;
+            }
+            readSettingsXml(context, id, targets::observe);
+        }
+        return targets.preferences();
+    }
+
+    private static void readSettingsXml(Context context, int id, java.util.function.BiConsumer<String, String> read)
+            throws Exception {
+        XmlResourceParser parser = context.getResources().getXml(id);
+        try {
+            for (int event = parser.getEventType(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
+                if (event == XmlPullParser.START_TAG) {
+                    String key = parser.getAttributeValue("http://schemas.android.com/apk/res/android", "key");
+                    if (key != null) {
+                        read.accept(key, parser.getName());
+                    }
+                }
+            }
+        } finally {
+            parser.close();
+        }
+    }
+
+    private static void validatePersonalizedSetting(Context context) throws Exception {
+        int id = context.getResources().getIdentifier("recommend_settings", "xml", Policy.TARGET);
+        if (id == 0) {
+            throw new IllegalStateException("Missing recommend_settings resource");
+        }
+        AdaptiveTargets targets = new AdaptiveTargets();
+        readSettingsXml(context, id, targets::observe);
+        if (!targets.switchKeys().contains(Policy.PERSONALIZED_KEY)) {
+            throw new IllegalStateException("Unexpected personalized service preference");
+        }
+    }
+
+    private static XC_MethodHook preferenceRead(Map<String, Boolean> preferences) {
         return new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                Boolean desired = Policy.preference((String) param.args[0]);
+                Boolean desired = preferences.get(param.args[0]);
                 if (desired != null) {
                     param.setResult(desired);
                 }
@@ -265,11 +580,11 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         };
     }
 
-    private static XC_MethodHook preferenceWrite(final boolean synchronous) {
+    private static XC_MethodHook preferenceWrite(Map<String, Boolean> preferences, boolean synchronous) {
         return new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                if (Policy.preference((String) param.args[0]) != null) {
+                if (preferences.containsKey(param.args[0])) {
                     param.setResult(synchronous ? Boolean.TRUE : null);
                 }
             }
@@ -285,11 +600,11 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         };
     }
 
-    private static Boolean desiredForPreference(Object preference) {
+    private static Boolean desiredForPreference(Map<String, Boolean> preferences, Object preference) {
         if (preference == null) {
             return null;
         }
-        return Policy.preference((String) XposedHelpers.callMethod(preference, "getKey"));
+        return preferences.get(XposedHelpers.callMethod(preference, "getKey"));
     }
 
     private static void hideEntrance(Object instance) {
@@ -316,10 +631,12 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 throw new IllegalStateException("Unexpected entrance config type: " + method);
             }
         } else {
-            boolean bool = Policy.GETTERS.containsKey(name) || name.equals("getBoolean")
-                    || name.equals("setBooleanSync") || name.equals("isOpen")
+            boolean bool = Policy.GETTERS.containsKey(name) || Policy.PERSONALIZED_GETTER.equals(name)
+                    || name.equals("getBoolean")
+                    || name.equals("setBooleanSync") || name.equals("isOpen") || name.equals("isUserSwitchOn")
                     || name.equals("needShowAnimation") || name.equals("getPersistedBoolean")
-                    || name.equals("persistBoolean") || name.equals("onPreferenceChange");
+                    || name.equals("persistBoolean") || name.equals("onPreferenceChange")
+                    || name.equals("callChangeListener") || name.equals("isEnabled");
             requireReturn(method, bool ? boolean.class : void.class);
         }
         method.setAccessible(true);

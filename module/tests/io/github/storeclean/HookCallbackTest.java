@@ -8,26 +8,218 @@ import java.util.Map;
 /** Exercises production callbacks using explicit host fakes, not a real Xposed engine. */
 public final class HookCallbackTest {
     public static void main(String[] args) throws Throwable {
-        XC_MethodHook read = callback("preferenceRead", new Class<?>[0]);
-        XC_MethodHook write = callback("preferenceWrite", new Class<?>[] {boolean.class}, false);
-        XC_MethodHook sync = callback("preferenceWrite", new Class<?>[] {boolean.class}, true);
-        for (Map.Entry<String, Boolean> entry : Policy.PREFERENCES.entrySet()) {
+        checkPreferenceCallbacks(false);
+        checkPreferenceCallbacks(true);
+        checkPersonalizedRow();
+        checkAdaptiveDiscoveryAndCallbacks();
+        checkHiddenSwitchVisibility();
+        checkIndependentHookBatches();
+        checkOrchardCallbacks();
+    }
+
+    private static void checkPreferenceCallbacks(boolean snapshot) throws Throwable {
+        Map<String, Boolean> preferences = Policy.preferences(snapshot);
+        XC_MethodHook read = callback("preferenceRead", new Class<?>[] {Map.class}, preferences);
+        XC_MethodHook write = callback("preferenceWrite", new Class<?>[] {Map.class, boolean.class}, preferences, false);
+        XC_MethodHook sync = callback("preferenceWrite", new Class<?>[] {Map.class, boolean.class}, preferences, true);
+        for (Map.Entry<String, Boolean> entry : preferences.entrySet()) {
             XC_MethodHook.MethodHookParam param = probe(read, entry.getKey(), !entry.getValue(), null);
             require(param.skipped && entry.getValue().equals(param.result), "read override");
             param = probe(write, entry.getKey(), !entry.getValue(), null);
             require(param.skipped && param.result == null, "skip void storage writer");
             param = probe(sync, entry.getKey(), !entry.getValue(), null);
             require(param.skipped && Boolean.TRUE.equals(param.result), "skip sync storage writer");
-            Method desired = StoreHooks.class.getDeclaredMethod("desiredForPreference", Object.class);
+            Method desired = StoreHooks.class.getDeclaredMethod("desiredForPreference", Map.class, Object.class);
             desired.setAccessible(true);
-            require(entry.getValue().equals(desired.invoke(null, new Preference(entry.getKey()))), "preference key lookup");
+            require(entry.getValue().equals(desired.invoke(null, preferences, new Preference(entry.getKey()))),
+                    "preference key lookup");
         }
-        for (String excluded : new String[] {Policy.SECURITY_KEY, "unrelated", null}) {
+        for (String excluded : new String[] {Policy.SECURITY_KEY, "pref_key_recommend", "pref_key_privacy_reset",
+                "unrelated", null,
+                "pref_key_phone_clean", "pref_key_app_lock",
+                "pref_key_permission_management", "pref_key_milink_service"}) {
+            if (!snapshot && preferences.containsKey(excluded)) {
+                continue;
+            }
             for (XC_MethodHook hook : new XC_MethodHook[] {read, write, sync}) {
                 require(!probe(hook, excluded, false, null).skipped, "excluded call must reach original");
                 require(!probe(hook, excluded, true, null).skipped, "both excluded values pass through");
             }
         }
+        if (!snapshot) {
+            require(!probe(read, Policy.PERSONALIZED_KEY, true, null).skipped,
+                    "legacy personalized service read is unchanged");
+            require(!probe(write, Policy.PERSONALIZED_KEY, true, null).skipped,
+                    "legacy personalized service write is unchanged");
+        }
+        System.out.println("PASS preference callbacks: snapshot=" + snapshot + " locked=" + preferences.size());
+    }
+
+    private static void checkPersonalizedRow() throws Exception {
+        Method lock = StoreHooks.class.getDeclaredMethod("lockPreferenceRows", Object.class, Class.class, Map.class);
+        lock.setAccessible(true);
+        RecommendPage page = new RecommendPage();
+        lock.invoke(null, page, CheckBox.class, java.util.Collections.singletonMap(Policy.PERSONALIZED_KEY, false));
+        require(!page.service.checked && !page.service.enabled, "personalized service is unchecked and disabled");
+        require(page.privacyReset.checked && page.privacyReset.enabled, "unrelated privacy row is unchanged");
+        lock.invoke(null, new WrongTypePage(), CheckBox.class,
+                java.util.Collections.singletonMap(Policy.PERSONALIZED_KEY, false));
+        System.out.println("PASS personalized service row disabled, unrelated privacy row unchanged");
+    }
+
+    private static void checkAdaptiveDiscoveryAndCallbacks() throws Throwable {
+        String retained = "pref_key_short_play";
+        String duplicate = "pref_key_h5_topic";
+        String wrongType = "pref_key_quick_app";
+        String missing = "pref_key_global_net";
+        AdaptiveTargets discovered = new AdaptiveTargets();
+        discovered.observe(duplicate, "SwitchPreference");
+        discovered.observe(Policy.PERSONALIZED_KEY, "androidx.preference.SwitchPreferenceCompat");
+        discovered.observe(wrongType, "Preference");
+        discovered.observe(retained, "CheckBoxPreference");
+        discovered.observe(duplicate, "Preference");
+        discovered.observe(Policy.SECURITY_KEY, "CheckBoxPreference");
+        discovered.observe("pref_key_future_setting", "SwitchPreference");
+        discovered.observe("pref_key_phone_clean", "SwitchPreference");
+        Map<String, Boolean> selected = discovered.preferences();
+        require(selected.size() == 2 && Boolean.FALSE.equals(selected.get(retained))
+                && Boolean.FALSE.equals(selected.get(Policy.PERSONALIZED_KEY)), "partial discovery and moved/type-changed switch");
+        require(!selected.containsKey(duplicate) && !selected.containsKey(wrongType) && !selected.containsKey(missing),
+                "ambiguous, removed and wrong-type switches excluded");
+        require(!discovered.switchKeys().contains(duplicate)
+                        && discovered.switchKeys().contains("pref_key_future_setting")
+                        && !selected.containsKey("pref_key_future_setting"),
+                "display candidate discovery rejects duplicate keys but does not add locks");
+        for (String getter : Policy.getters(true).keySet()) {
+            require(Policy.preferences(true).containsKey(AdaptiveTargets.keyForGetter(getter)),
+                    "adaptive getter has an explicitly controlled preference");
+        }
+
+        Method bind = StoreHooks.class.getDeclaredMethod(
+                "addAdaptiveRowBindings", java.util.List.class, Class.class, Class.class, Map.class);
+        bind.setAccessible(true);
+        java.util.List<Object> bindings = new java.util.ArrayList<>();
+        bind.invoke(null, bindings, AdaptiveRow.class, AdaptiveSwitch.class, selected);
+        Map<String, XC_MethodHook> hooks = new java.util.HashMap<>();
+        for (Object binding : bindings) {
+            java.lang.reflect.Field method = binding.getClass().getDeclaredField("method");
+            java.lang.reflect.Field hook = binding.getClass().getDeclaredField("callback");
+            method.setAccessible(true);
+            hook.setAccessible(true);
+            hooks.put(((Method) method.get(binding)).getName(), (XC_MethodHook) hook.get(binding));
+        }
+        AdaptiveSwitch row = new AdaptiveSwitch(Policy.PERSONALIZED_KEY);
+        AdaptiveRow nonBoolean = new AdaptiveRow(Policy.PERSONALIZED_KEY);
+        AdaptiveSwitch ambiguous = new AdaptiveSwitch(duplicate);
+        for (AdaptiveRow item : new AdaptiveRow[] {row, nonBoolean, ambiguous}) {
+            XC_MethodHook.MethodHookParam param = new XC_MethodHook.MethodHookParam();
+            param.thisObject = item;
+            param.args = new Object[] {true};
+            hooks.get("onAttached").probeAfter(param); // A late attachment is handled without a fragment name.
+            hooks.get("setEnabled").probeBefore(param);
+            hooks.get("callChangeListener").probeBefore(param);
+            boolean wasLocked = item == row;
+            require(item.enabled == !wasLocked && item.checked == !wasLocked
+                    && Boolean.valueOf(!wasLocked).equals(param.args[0]) && param.skipped == wasLocked,
+                    "runtime row type, late attachment, re-enable, and toggle");
+        }
+        XC_MethodHook read = callback("preferenceRead", new Class<?>[] {Map.class}, selected);
+        require(Boolean.FALSE.equals(probe(read, retained, true, null).result)
+                && !probe(read, missing, true, null).skipped, "discovery limits underlying reads");
+        System.out.println("PASS adaptive: moved/reordered/late row, duplicate and removed keys, targeted storage and UI");
+    }
+
+    private static void checkHiddenSwitchVisibility() {
+        SwitchVisibility visibility = new SwitchVisibility();
+        AdaptiveSwitch orchard = new AdaptiveSwitch("pref_key_orchard");
+        AdaptiveSwitch existing = new AdaptiveSwitch(Policy.SECURITY_KEY);
+        AdaptiveSwitch otherScreen = new AdaptiveSwitch("pref_key_orchard");
+        visibility.track(orchard, false);
+        visibility.track(existing, true);
+        require(visibility.displayOnly(orchard) && orchard.checked,
+                "revealed rows are read-only without changing their value");
+        visibility.track(orchard, true);
+        require(visibility.displayOnly(orchard), "view recreation does not mistake forced visibility for native visibility");
+        require(!visibility.displayOnly(existing) && !visibility.keepVisible(otherScreen, false),
+                "naturally visible rows are not restricted; other screen instances are untouched");
+        require(visibility.keepVisible(orchard, true) && !visibility.displayOnly(orchard),
+                "native availability returns without the display restriction");
+        require(visibility.keepVisible(existing, false) && visibility.displayOnly(existing),
+                "a late hide request leaves an enrolled row visible and read-only");
+        require(AdaptiveTargets.isSwitchTag("androidx.preference.SwitchPreferenceCompat")
+                && !AdaptiveTargets.isSwitchTag("Preference") && !AdaptiveTargets.isSwitchTag("PreferenceCategory"),
+                "reveal candidates are switches, not menus or links");
+        System.out.println("PASS visibility: initially hidden, late hide and reveal, unchanged value and other screen");
+    }
+
+    private static void checkIndependentHookBatches() {
+        java.util.Set<String> active = new java.util.LinkedHashSet<>();
+        java.util.List<String> rolledBack = new java.util.ArrayList<>();
+        require(HookBatch.install(java.util.Collections.singletonList("lock"), name -> {
+            active.add(name);
+            return name;
+        }, active::remove) == 1, "required hook registered");
+        try {
+            HookBatch.install(java.util.Arrays.asList("display-one", "display-two", "fail"), name -> {
+                if ("fail".equals(name)) {
+                    throw new IllegalStateException("injected registration failure");
+                }
+                active.add(name);
+                return name;
+            }, name -> {
+                active.remove(name);
+                rolledBack.add(name);
+            });
+            throw new AssertionError("visibility registration unexpectedly succeeded");
+        } catch (IllegalStateException expected) {
+            require(active.equals(java.util.Collections.singleton("lock")), "required hooks survive visibility failure");
+            require(rolledBack.equals(java.util.Arrays.asList("display-two", "display-one")),
+                    "partial visibility hooks undone in reverse order");
+        }
+        System.out.println("PASS failed optional registration rolls back only display hooks");
+    }
+
+    public static class AdaptiveRow {
+        private final String key;
+        boolean checked = true;
+        boolean enabled = true;
+
+        AdaptiveRow(String key) { this.key = key; }
+        public String getKey() { return key; }
+        public void onAttached() {}
+        public void setEnabled(boolean value) { enabled = value; }
+        public boolean callChangeListener(Object value) { return true; }
+    }
+
+    public static final class AdaptiveSwitch extends AdaptiveRow {
+        AdaptiveSwitch(String key) { super(key); }
+        public void setChecked(boolean value) { checked = value; }
+    }
+
+    public static final class RecommendPage {
+        final CheckBox service = new CheckBox();
+        final CheckBox privacyReset = new CheckBox();
+
+        public CheckBox findPreference(CharSequence key) {
+            return Policy.PERSONALIZED_KEY.equals(key) ? service : privacyReset;
+        }
+    }
+
+    public static final class WrongTypePage {
+        public Object findPreference(CharSequence ignored) {
+            return new Object();
+        }
+    }
+
+    public static final class CheckBox {
+        boolean checked = true;
+        boolean enabled = true;
+
+        public void setChecked(boolean value) { checked = value; }
+        public void setEnabled(boolean value) { enabled = value; }
+    }
+
+    private static void checkOrchardCallbacks() throws Throwable {
         for (Object constant : new Object[] {false, true, null}) {
             XC_MethodHook hook = callback("constant", new Class<?>[] {Object.class}, constant);
             XC_MethodHook.MethodHookParam param = probe(hook);
@@ -61,7 +253,7 @@ public final class HookCallbackTest {
         } catch (java.lang.reflect.InvocationTargetException expected) {
             require(expected.getCause() instanceof NoSuchMethodException, "missing canonical rejection");
         }
-        System.out.println("PASS production callbacks with host fakes: 15 reads/writes, exclusions, constant skips, entrance hidden; 5/8 SDK methods resolved; malformed/missing contracts rejected");
+        System.out.println("PASS legacy orchard callbacks with host fakes: entrance hidden; 5/8 SDK methods resolved; malformed/missing contracts rejected");
     }
 
     private static XC_MethodHook callback(String name, Class<?>[] types, Object... args)

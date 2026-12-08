@@ -10,6 +10,10 @@ public abstract class XC_MethodHook {
         beforeHookedMethod(param);
     }
 
+    public final void probeAfter(MethodHookParam param) throws Throwable {
+        afterHookedMethod(param);
+    }
+
     public static final class MethodHookParam {
         public Object[] args;
         public Object thisObject;

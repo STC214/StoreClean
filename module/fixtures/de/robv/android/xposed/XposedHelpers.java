@@ -6,8 +6,21 @@ public final class XposedHelpers {
 
     public static Object callMethod(Object receiver, String name, Object... args) {
         try {
-            java.lang.reflect.Method method = receiver.getClass().getMethod(name);
-            return method.invoke(receiver, args);
+            for (java.lang.reflect.Method method : receiver.getClass().getMethods()) {
+                Class<?>[] types = method.getParameterTypes();
+                if (!name.equals(method.getName()) || types.length != args.length) {
+                    continue;
+                }
+                boolean compatible = true;
+                for (int i = 0; i < types.length; i++) {
+                    Class<?> type = types[i] == boolean.class ? Boolean.class : types[i];
+                    compatible &= type.isInstance(args[i]);
+                }
+                if (compatible) {
+                    return method.invoke(receiver, args);
+                }
+            }
+            throw new NoSuchMethodException(receiver.getClass().getName() + "." + name);
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError(failure);
         }
