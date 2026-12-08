@@ -1,4 +1,4 @@
-# StoreClean 1.1.7
+# StoreClean 1.1.8
 
 LSP / LSPosed 模块，包名 `io.github.storeclean`，作用域仅为小米应用商店 `com.xiaomi.market`。
 
@@ -20,9 +20,9 @@ LSP / LSPosed 模块，包名 `io.github.storeclean`，作用域仅为小米应�
 
 ## 当前实现
 
-4.131.10 使用独立的 17-key 功能设置点位校验。原来可见的 15 项中锁定已关闭的 10 项，另将用户指定的果园和详情页视频显示并锁为关闭。应用安全检测、手机清理、应用锁、权限管理、互联升级保持原逻辑。果园专用入口判断和启动方法受控，通用活动入口不受影响。「隐私 → 个性化服务」的开关独立校验并锁为关闭，不影响隐私入口及其他隐私选项。初始化日志应为 `hooks=36 ... profile=snapshot-off-only schema=17 locked=13 revealHooks=6`。
+4.131.10 使用独立的 17-key 功能设置点位校验。原来可见的 15 项中锁定已关闭的 10 项，另将用户指定的果园和详情页视频显示并锁为关闭。应用安全检测、手机清理、应用锁、权限管理、互联升级保持原逻辑。果园专用入口判断和启动方法受控，通用活动入口不受影响。「隐私 → 个性化服务」的开关独立校验并锁为关闭，不影响隐私入口及其他隐私选项。当前源码包含额外的视图清理钩子，预期初始化日志为 `hooks=37 ... profile=snapshot-off-only schema=17 locked=13 revealHooks=7`；此计数尚未在手机复查。
 
-显示规则和锁定规则分开：只跟踪从两个已知设置资源加载的布尔开关实例，跳过重复键，不显示隐藏分类、链接或其他页面的控件。应用原本隐藏的开关显示为只读，不修改其原值；原本可见的开关保持既有行为。显示钩子若注册失败，仅回滚显示钩子，已注册的锁定不受影响。未创建的控件或整个隐藏分组内的控件不会凭空重建。
+显示规则和锁定规则分开：只跟踪从两个已知设置资源加载的布尔开关实例，跳过重复键，不显示隐藏分类、链接或其他页面的控件。应用原本隐藏的开关显示为只读，不修改其原值；离开或替换页面时恢复其原生显示状态。显示钩子若注册失败，仅回滚显示钩子；锁定无法验证时不报告“锁定成功”，仍可独立验证显示钩子。未创建的控件或整个隐藏分组内的控件不会凭空重建。
 
 此前的 16-key 版本继续使用下列原有策略：
 
@@ -38,14 +38,14 @@ LSP / LSPosed 模块，包名 `io.github.storeclean`，作用域仅为小米应�
 
 ## 安装与真机验收
 
-1. 安装 `release/storeclean-1.1.7.apk`；已安装同签名的旧模块时可直接覆盖更新。
+1. 安装 `release/storeclean-1.1.8.apk`；已安装同签名的旧模块时可直接覆盖更新。
 2. 在 LSPosed 管理器启用 **StoreClean 应用商店精简**，作用域仅勾选 **应用商店**。
 3. 结束应用商店进程后重新打开，使新版本 Hook 生效；必要时重启设备。
 4. 检查 LSPosed 日志中 `[StoreClean] active version=... hooks=...`。旧版确认 `schema=16`，4.131.10 确认 `schema=17 locked=13`；出现 `unsupported version` 或 `initialization aborted` 时，保留日志供定位。
 5. 按应用版本分别验收。4.131.10 检查 10 个关闭项灰显、其余原本可见项不受限制；果园和详情页视频应可见、关闭并灰显。进入「隐私 → 个性化服务」确认开关关闭并灰显。旧版另检查活动图标和跳转。
 6. 检查搜索、下载、安装、更新正常，安全检测保持原行为。
 
-1.1.7 的 versionCode 为 10，显式设置 `debuggable=false`。应用图标显示于 LSPosed 模块列表与系统应用信息；仍无桌面启动入口和配置界面。为支持直接覆盖更新，沿用现有项目签名；签名材料不随 APK 发布。
+1.1.8 的 versionCode 为 11，显式设置 `debuggable=false`。应用图标显示于 LSPosed 模块列表与系统应用信息；仍无桌面启动入口和配置界面。为支持直接覆盖更新，沿用现有项目签名；签名材料不随 APK 发布。
 
 2026-10-01，0.1.0 在应用商店 4.126.10 上已获用户确认：活动图标视觉正常屏蔽，受控开关开闭正确且不可操作；主进程日志确认 34 个 Hook 注册成功，所检查日志未见模块初始化错误，崩溃缓冲区为空。详见 `analysis/RUNTIME_VALIDATION.md`。
 
@@ -61,13 +61,13 @@ LSP / LSPosed 模块，包名 `io.github.storeclean`，作用域仅为小米应�
 python -X utf8 tools/rollback_module.py
 ```
 
-确认卸载模块并重启应用商店进程后，指定设备执行：
+确认要卸载模块并结束应用商店进程后，指定设备执行：
 
 ```text
 python -X utf8 tools/rollback_module.py --serial SERIAL --apply
 ```
 
-将 `SERIAL` 换为实际设备序列号。脚本只卸载 `io.github.storeclean` 并结束 `com.xiaomi.market` 进程，不卸载应用商店、不清除其数据。设备回退结果另存为 `analysis/release_artifacts/rollback-device-verification.json`。
+将 `SERIAL` 换为实际设备序列号。脚本只卸载 `io.github.storeclean` 并结束 `com.xiaomi.market` 进程，不卸载应用商店、不清除其数据，也不主动打开商店。每次回退（含中途失败）记录在 `analysis/device_checks/rollback-*/rollback-device-verification.json`。
 
 回退脚本目前仅验证了预览路径；运行时回退效果仍待真机验证。
 
@@ -90,7 +90,9 @@ python -X utf8 tools/build_module.py
 
 当前验证 JSON 的产物字段已按新布局更新；历史版本 JSON 和命令输出保留当时的路径，不表示历史 APK 仍存在。目录整理与源码刷新不重建、也不改变当前 APK。
 
-离线复审：`python -X utf8 tools/review_project.py`；完整检查范围见 `analysis/REVIEW_2026-10-15.md`。成品清理先运行 `powershell.exe -NoProfile -File tools/clean_release.ps1` 预览，确认目标后再传 `-Apply`。不自动删除历史源码归档或原应用样本。
+离线复审：先 `python -X utf8 tools/build_module.py --stage-only`，再 `python -X utf8 tools/review_project.py --verification <候选验证JSON>`。复审只读取正式分析报告，并将当前证据单独写到 `analysis/reviews/`，不会修改历史记录。需要整理时先运行 `powershell.exe -NoProfile -File tools/organize_release.ps1` 预览，确认目标后再传 `-Apply`，归档旧 APK 和旁文件而不删除。仅在明确要删除旧 APK 时才使用 `clean_release.ps1`。
+
+设备截图记录中的 `completed` 只表示采集流程走完；`ui.verified` 单独表示目标窗口和开关控件已见证。底部验收传入可重复的 `--expect-text` 作可见文本标记，或者用 `--expect-switch "果园入口=off,disabled"` 断言同行开关状态。这两个参数只允许设置采集阶段。截图必须有完整有效的 PNG 块、像素数据和尺寸，只有文件头不会计为成功。覆盖升级前，工具先按验证记录检查 APK 哈希、包名、版本和固定签名，再将经核验的副本交给 ADB。
 
 ### 1.1.1 图标更新
 

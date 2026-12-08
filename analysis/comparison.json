@@ -1,5 +1,6 @@
 {
   "schemas_equal": true,
+  "schema_equality_scope": "legacy only",
   "versions": [
     {
       "version": "4.126.10",
@@ -104,6 +105,7 @@
           "required": false
         }
       ],
+      "additional_switches": {},
       "getter_candidates": {
         "isH5TopicEnabled": {
           "required_return": false,
@@ -299,6 +301,7 @@
           "required": false
         }
       ],
+      "additional_switches": {},
       "getter_candidates": {
         "isH5TopicEnabled": {
           "required_return": false,
@@ -494,6 +497,7 @@
           "required": false
         }
       ],
+      "additional_switches": {},
       "getter_candidates": {
         "isH5TopicEnabled": {
           "required_return": false,
@@ -689,6 +693,7 @@
           "required": false
         }
       ],
+      "additional_switches": {},
       "getter_candidates": {
         "isH5TopicEnabled": {
           "required_return": false,
@@ -780,6 +785,193 @@
           ]
         }
       }
+    },
+    {
+      "version": "4.131.10",
+      "version_code": 40008800,
+      "sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc",
+      "directory": "analysis\\work_4.131.10",
+      "settings": [
+        {
+          "category": "导航栏管理",
+          "title": "视频专区",
+          "key": "pref_key_short_play",
+          "required": false
+        },
+        {
+          "category": "导航栏管理",
+          "title": "活动专题页",
+          "key": "pref_key_h5_topic",
+          "required": false
+        },
+        {
+          "category": "导航栏管理",
+          "title": "软件-全球上网",
+          "key": "pref_key_global_net",
+          "required": false
+        },
+        {
+          "category": "导航栏管理",
+          "title": "软件-快应用",
+          "key": "pref_key_quick_app",
+          "required": false
+        },
+        {
+          "category": "游戏服务管理",
+          "title": "自动生成云游戏桌面图标",
+          "key": "pref_key_cloud_game_icon",
+          "required": false
+        },
+        {
+          "category": "游戏服务管理",
+          "title": "显示游戏抽奖",
+          "key": "pref_key_support_game_lottery",
+          "required": false
+        },
+        {
+          "category": "游戏服务管理",
+          "title": "小游戏服务",
+          "key": "pref_key_mini_game",
+          "required": false
+        },
+        {
+          "category": "游戏服务管理",
+          "title": "显示首页最近使用的小程序",
+          "key": "pref_key_mini_program_switch",
+          "required": false
+        },
+        {
+          "category": "我的页功能管理",
+          "title": "手机清理功能",
+          "key": "pref_key_phone_clean",
+          "required": null
+        },
+        {
+          "category": "我的页功能管理",
+          "title": "开启应用安全检测",
+          "key": "pref_key_app_security_check",
+          "required": null
+        },
+        {
+          "category": "我的页功能管理",
+          "title": "应用锁",
+          "key": "pref_key_app_lock",
+          "required": null
+        },
+        {
+          "category": "我的页功能管理",
+          "title": "权限管理",
+          "key": "pref_key_permission_management",
+          "required": null
+        },
+        {
+          "category": "我的页功能管理",
+          "title": "互联升级",
+          "key": "pref_key_milink_service",
+          "required": null
+        },
+        {
+          "category": "其他功能管理",
+          "title": "显示福利活动",
+          "key": "pref_key_need_welfare",
+          "required": false
+        },
+        {
+          "category": "其他功能管理",
+          "title": "未成年人模式",
+          "key": "pref_key_child_mode_setting",
+          "required": false
+        },
+        {
+          "category": "其他功能管理",
+          "title": "果园入口",
+          "key": "pref_key_orchard",
+          "required": false
+        },
+        {
+          "category": "其他功能管理",
+          "title": "点击详情页图片自动跳转视频专区",
+          "key": "pref_key_five_image_video_play",
+          "required": false
+        }
+      ],
+      "additional_switches": {
+        "pref_key_personalized_recommend": false
+      },
+      "getter_candidates": {
+        "isH5TopicEnabled": {
+          "required_return": false,
+          "strings": [
+            "pref_key_h5_topic"
+          ]
+        },
+        "isGlobalNetEnabled": {
+          "required_return": false,
+          "strings": [
+            "pref_key_global_net"
+          ]
+        },
+        "isQuickAppEnabled": {
+          "required_return": false,
+          "strings": [
+            "pref_key_quick_app"
+          ]
+        },
+        "needAutoAddCloudGameIcon": {
+          "required_return": false,
+          "strings": [
+            "pref_key_cloud_game_icon"
+          ]
+        },
+        "needAutoAddCloudGameIconForCloud": {
+          "required_return": false,
+          "strings": []
+        },
+        "supportGameLottery": {
+          "required_return": false,
+          "strings": [
+            "pref_key_support_game_lottery"
+          ]
+        },
+        "isQuickAppGameEnabled": {
+          "required_return": false,
+          "strings": [
+            "pref_key_mini_game"
+          ]
+        },
+        "isMiniProgramRevisitEnabled": {
+          "required_return": false,
+          "strings": [
+            "pref_key_mini_program_switch"
+          ]
+        },
+        "needBlockWelfare": {
+          "required_return": true,
+          "strings": [
+            "pref_key_need_welfare"
+          ]
+        },
+        "isChildModeSettingCheck": {
+          "required_return": false,
+          "strings": [
+            "pref_key_child_mode_setting"
+          ]
+        },
+        "isOrchardEnabled": {
+          "required_return": false,
+          "strings": [
+            "pref_key_orchard"
+          ]
+        },
+        "shouldShowPersonalizedRecommend": {
+          "required_return": false,
+          "strings": [
+            "pref_key_personalized_recommend"
+          ]
+        }
+      }
     }
-  ]
+  ],
+  "generation": "52eba86d80f54602a9b3bcbdf4bba21d",
+  "inventory_sha256": "ad7eb961edff18a1001d404e0671f86fbdd77a022002ad4968142fbc8ae5062f"
 }

@@ -12,6 +12,7 @@ public final class HookCallbackTest {
         checkPreferenceCallbacks(true);
         checkPersonalizedRow();
         checkAdaptiveDiscoveryAndCallbacks();
+        checkRowPersistenceTypeGuard();
         checkHiddenSwitchVisibility();
         checkIndependentHookBatches();
         checkOrchardCallbacks();
@@ -131,14 +132,16 @@ public final class HookCallbackTest {
 
     private static void checkHiddenSwitchVisibility() {
         SwitchVisibility visibility = new SwitchVisibility();
+        Object screen = new Object();
+        Object reusedScreen = new Object();
         AdaptiveSwitch orchard = new AdaptiveSwitch("pref_key_orchard");
         AdaptiveSwitch existing = new AdaptiveSwitch(Policy.SECURITY_KEY);
         AdaptiveSwitch otherScreen = new AdaptiveSwitch("pref_key_orchard");
-        visibility.track(orchard, false);
-        visibility.track(existing, true);
+        visibility.track(screen, orchard, false);
+        visibility.track(screen, existing, true);
         require(visibility.displayOnly(orchard) && orchard.checked,
                 "revealed rows are read-only without changing their value");
-        visibility.track(orchard, true);
+        visibility.track(screen, orchard, true);
         require(visibility.displayOnly(orchard), "view recreation does not mistake forced visibility for native visibility");
         require(!visibility.displayOnly(existing) && !visibility.keepVisible(otherScreen, false),
                 "naturally visible rows are not restricted; other screen instances are untouched");
@@ -146,10 +149,40 @@ public final class HookCallbackTest {
                 "native availability returns without the display restriction");
         require(visibility.keepVisible(existing, false) && visibility.displayOnly(existing),
                 "a late hide request leaves an enrolled row visible and read-only");
+        visibility.track(reusedScreen, existing, true);
+        Map<Object, Boolean> restored = visibility.release(screen);
+        require(Boolean.TRUE.equals(restored.get(orchard)) && !restored.containsKey(existing)
+                        && !visibility.keepVisible(orchard, false) && visibility.displayOnly(existing),
+                "closing a screen restores its own rows and leaves transferred rows under their new owner");
+        require(Boolean.FALSE.equals(visibility.release(reusedScreen).get(existing)) && !visibility.displayOnly(existing),
+                "closing the replacement restores the row's native hidden state");
+        Object equalA = new String("equal rows");
+        Object equalB = new String("equal rows");
+        visibility.track(screen, equalA, false);
+        require(equalA.equals(equalB) && !visibility.displayOnly(equalB) && !visibility.keepVisible(equalB, true),
+                "value equality must not leak read-only state to another row instance");
         require(AdaptiveTargets.isSwitchTag("androidx.preference.SwitchPreferenceCompat")
                 && !AdaptiveTargets.isSwitchTag("Preference") && !AdaptiveTargets.isSwitchTag("PreferenceCategory"),
                 "reveal candidates are switches, not menus or links");
         System.out.println("PASS visibility: initially hidden, late hide and reveal, unchanged value and other screen");
+    }
+
+    private static void checkRowPersistenceTypeGuard() throws Throwable {
+        Map<String, Boolean> preferences = java.util.Collections.singletonMap(Policy.PERSONALIZED_KEY, false);
+        for (boolean write : new boolean[] {false, true}) {
+            XC_MethodHook hook = callback("rowPersistence",
+                    new Class<?>[] {Class.class, Map.class, boolean.class},
+                    AdaptiveSwitch.class, preferences, write);
+            XC_MethodHook.MethodHookParam row = new XC_MethodHook.MethodHookParam();
+            row.thisObject = new AdaptiveRow(Policy.PERSONALIZED_KEY);
+            hook.probeBefore(row);
+            require(!row.skipped, "same-key non-switch persistence must pass through");
+            row.thisObject = new AdaptiveSwitch(Policy.PERSONALIZED_KEY);
+            hook.probeBefore(row);
+            require(row.skipped && Boolean.valueOf(write).equals(row.result),
+                    "only the matched boolean switch receives the persistence override");
+        }
+        System.out.println("PASS typed persistence guard for same-key non-switch rows");
     }
 
     private static void checkIndependentHookBatches() {

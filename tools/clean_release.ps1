@@ -2,6 +2,8 @@
 param([switch]$Apply)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+. (Join-Path $PSScriptRoot 'release_lock.ps1')
+Invoke-StoreCleanReleaseLock -Root $root -Action {
 $release = Join-Path $root 'release'
 if ((Get-Item -LiteralPath $release -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
     throw 'Release directory is a reparse point'
@@ -11,6 +13,9 @@ $apks = @(Get-ChildItem -LiteralPath $release -File | Where-Object {
 } | Sort-Object { [version]($_.BaseName.Substring('storeclean-'.Length)) } -Descending)
 if ($apks.Count -eq 0) { throw 'No production APK found' }
 $latest = $apks[0]
+if ($latest.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "Latest APK is a reparse point: $($latest.FullName)"
+}
 $version = $latest.BaseName.Substring('storeclean-'.Length)
 $recordPath = Join-Path $root ('analysis\release_artifacts\storeclean-' + $version + '-verification.json')
 if (-not (Test-Path -LiteralPath $recordPath)) {
@@ -40,7 +45,7 @@ foreach ($apk in $apks | Select-Object -Skip 1) {
 Write-Output "Keep: $($latest.FullName)"
 if (-not $Apply) {
     Write-Output 'DRY RUN: no file removed'
-    exit 0
+    return
 }
 foreach ($path in $targets) {
     Remove-Item -LiteralPath $path -Force
@@ -55,3 +60,4 @@ if ($remaining.Count -ne 1 -or $remaining[0].Name -ne $latest.Name) {
     throw 'Unexpected production APKs remain'
 }
 Write-Output "PASS: only $($latest.Name) remains; latest hash unchanged"
+}

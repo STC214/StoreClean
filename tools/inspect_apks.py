@@ -8,6 +8,7 @@ import struct
 import subprocess
 import zipfile
 from pathlib import Path
+from file_transactions import analysis_lock, atomic_write, write_json
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,20 +36,47 @@ def dex_strings(data):
 
 
 def capture(command, output):
+    command = list(map(str, command))
     result = subprocess.run(command, capture_output=True, check=False)
-    output.write_bytes(result.stdout)
     record = {
-        "command": [str(value) for value in command],
+        "command": command,
         "exit_code": result.returncode,
         "stdout_path": str(output.relative_to(ROOT)),
         "stderr": result.stderr.decode("utf-8", errors="replace"),
     }
     if result.returncode:
         raise RuntimeError(record)
+    if not result.stdout:
+        raise ValueError(f"Empty evidence from {command}")
+    atomic_write(output, result.stdout)
+    record["stdout_sha256"] = hashlib.sha256(result.stdout).hexdigest()
     return record
 
 
+def capture_cached(command, output, command_file, records, sample_hash):
+    command = list(map(str, command))
+    relative = str(output.relative_to(ROOT))
+    prior = next((entry for entry in reversed(records) if entry.get("stdout_path") == relative), None)
+    if prior and prior.get("command") == command and evidence_matches(prior, output, sample_hash):
+        return prior
+    record = capture(command, output)
+    record["sample_sha256"] = sample_hash
+    records[:] = [entry for entry in records if entry.get("stdout_path") != relative] + [record]
+    write_json(command_file, records)
+    return record
+
+
+def evidence_matches(record, output, sample_hash):
+    return (record.get("exit_code") == 0 and record.get("sample_sha256") == sample_hash and output.is_file()
+            and record.get("stdout_sha256") == hashlib.sha256(output.read_bytes()).hexdigest())
+
+
 def main():
+    with analysis_lock(ROOT):
+        inspect_locked()
+
+
+def inspect_locked():
     output = ROOT / "analysis"
     output.mkdir(exist_ok=True)
     inventory_path = output / "inventory.json"
@@ -73,11 +101,12 @@ def main():
         shutil.copyfile(apk, copy)
         with copy.open("rb") as source:
             assert original_hash == hashlib.file_digest(source, "sha256").hexdigest()
-        commands = [
-            capture([str(AAPT), "dump", "badging", str(copy)], directory / "badging.txt"),
-            capture([str(AAPT), "dump", "--values", "resources", str(copy)], directory / "resources.txt"),
-            capture([str(AAPT), "dump", "xmltree", str(copy), "AndroidManifest.xml"], directory / "manifest.txt"),
-        ]
+        commands = []
+        for command, name in (
+                ([AAPT, "dump", "badging", copy], "badging.txt"),
+                ([AAPT, "dump", "--values", "resources", copy], "resources.txt"),
+                ([AAPT, "dump", "xmltree", copy, "AndroidManifest.xml"], "manifest.txt")):
+            capture_cached(command, directory / name, directory / "evidence_commands.json", commands, original_hash)
         hits = []
         dex_inventory = []
         with zipfile.ZipFile(apk) as archive:

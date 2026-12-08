@@ -53,6 +53,31 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 return;
             }
             boolean snapshot = Policy.usesSnapshot(info.versionName);
+            LockProfile lock = installLockProfile(context, loader, registered, snapshot);
+            int revealHooks = installVisibilityBindings(context, loader);
+            if (lock.hooks == 0 && revealHooks == 0) {
+                XposedBridge.log(PREFIX + "no verified hooks for version=" + info.versionName);
+                return;
+            }
+            XposedBridge.log(PREFIX + "active version=" + info.versionName
+                    + " hooks=" + (lock.hooks + revealHooks)
+                    + " controlled writes=" + (lock.hooks == 0 ? "not verified" : "blocked")
+                    + " profile=" + (snapshot ? "snapshot-off-only" : registered ? "registered" : "adaptive")
+                    + " schema=" + (registered ? (snapshot ? "17" : "16") : "per-key")
+                    + " locked=" + lock.preferences.size() + " revealHooks=" + revealHooks);
+            if (!registered) {
+                List<String> skipped = new ArrayList<>(Policy.preferences(true).keySet());
+                skipped.removeAll(lock.preferences.keySet());
+                XposedBridge.log(PREFIX + "adaptive confirmed=" + lock.preferences.keySet() + " skipped=" + skipped);
+            }
+        } catch (Throwable failure) {
+            XposedBridge.log(PREFIX + "initialization aborted: " + failure);
+            logCleanupFailures(failure);
+        }
+    }
+
+    private LockProfile installLockProfile(Context context, ClassLoader loader, boolean registered, boolean snapshot) {
+        try {
             Map<String, Boolean> preferences;
             if (registered) {
                 validateSettingsSchema(context, snapshot);
@@ -62,28 +87,24 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 preferences = Policy.preferences(snapshot);
             } else {
                 preferences = discoverAdaptivePreferences(context);
-                if (preferences.isEmpty()) {
-                    XposedBridge.log(PREFIX + "adaptive: no confirmed switch keys; no hooks registered");
-                    return;
-                }
             }
-            // Never report a switch as locked if the common read/write or AndroidX points are unverified.
-            List<Binding> plan = resolve(loader, snapshot, !registered, preferences);
-            int lockedHooks = installBindings(plan);
-            int revealHooks = installVisibilityBindings(context, loader);
-            XposedBridge.log(PREFIX + "active version=" + info.versionName
-                    + " hooks=" + (lockedHooks + revealHooks) + " controlled writes=blocked"
-                    + " profile=" + (snapshot ? "snapshot-off-only" : registered ? "registered" : "adaptive")
-                    + " schema=" + (registered ? (snapshot ? "17" : "16") : "per-key")
-                    + " locked=" + preferences.size() + " revealHooks=" + revealHooks);
-            if (!registered) {
-                List<String> skipped = new ArrayList<>(Policy.preferences(true).keySet());
-                skipped.removeAll(preferences.keySet());
-                XposedBridge.log(PREFIX + "adaptive confirmed=" + preferences.keySet() + " skipped=" + skipped);
+            if (!preferences.isEmpty()) {
+                return new LockProfile(installBindings(resolve(loader, snapshot, !registered, preferences)), preferences);
             }
-        } catch (Throwable failure) {
-            XposedBridge.log(PREFIX + "initialization aborted: " + failure);
-            logCleanupFailures(failure);
+        } catch (Exception | LinkageError unavailable) {
+            XposedBridge.log(PREFIX + "lock profile skipped: " + unavailable);
+            logCleanupFailures(unavailable);
+        }
+        return new LockProfile(0, Collections.emptyMap());
+    }
+
+    private static final class LockProfile {
+        final int hooks;
+        final Map<String, Boolean> preferences;
+
+        LockProfile(int hooks, Map<String, Boolean> preferences) {
+            this.hooks = hooks;
+            this.preferences = preferences;
         }
     }
 
@@ -153,6 +174,12 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                         revealScreen(param.thisObject, enrolled.get(param.thisObject), state, setVisible, visibility);
                     }
                 });
+        add(plan, fragment.getDeclaredMethod("onDestroyView"), new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                restoreScreen(enrolled.get(param.thisObject), setVisible, visibility);
+            }
+        });
         add(plan, setVisible, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
@@ -173,7 +200,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         add(plan, preference.getDeclaredMethod("isEnabled"), new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
-                if (visibility.displayOnly(param.thisObject)) {
+                if (!param.hasThrowable() && visibility.displayOnly(param.thisObject)) {
                     param.setResult(false);
                 }
             }
@@ -207,7 +234,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 }
                 Object fragment = param.thisObject;
                 if (replaced) {
-                    enrolled.remove(fragment);
+                    restoreScreen(enrolled.remove(fragment), setVisible, visibility);
                 }
                 Set<String> declared = screens.get(param.args[0]);
                 if (declared != null) {
@@ -230,7 +257,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             Object row = XposedHelpers.callMethod(page, "findPreference", key);
             if (state.isInstance(row)) {
                 boolean visible = (Boolean) XposedHelpers.callMethod(row, "isVisible");
-                visibility.track(row, visible);
+                visibility.track(keys, row, visible);
                 if (!visible) {
                     XposedBridge.invokeOriginalMethod(setVisible, row, new Object[] {true});
                     shown.add(key);
@@ -239,6 +266,19 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         }
         if (!shown.isEmpty()) {
             XposedBridge.log(PREFIX + "revealed read-only switches=" + shown);
+        }
+    }
+
+    private static void restoreScreen(Set<String> screen, Method setVisible, SwitchVisibility visibility) {
+        if (screen == null) {
+            return;
+        }
+        for (Map.Entry<Object, Boolean> entry : visibility.release(screen).entrySet()) {
+            try {
+                XposedBridge.invokeOriginalMethod(setVisible, entry.getKey(), new Object[] {entry.getValue()});
+            } catch (Exception | LinkageError unavailable) {
+                XposedBridge.log(PREFIX + "row visibility restore failed: " + unavailable);
+            }
         }
     }
 
@@ -338,24 +378,9 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         requireReturn(preference.getMethod("getKey"), String.class);
         requireReturn(preference.getMethod("setEnabled", boolean.class), void.class);
         add(plan, preference.getDeclaredMethod("getPersistedBoolean", boolean.class),
-                new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        Boolean desired = desiredForPreference(preferences, param.thisObject);
-                        if (desired != null) {
-                            param.setResult(desired);
-                        }
-                    }
-                });
+                rowPersistence(state, preferences, false));
         add(plan, preference.getDeclaredMethod("persistBoolean", boolean.class),
-                new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        if (desiredForPreference(preferences, param.thisObject) != null) {
-                            param.setResult(true);
-                        }
-                    }
-                });
+                rowPersistence(state, preferences, true));
         add(plan, state.getDeclaredMethod("setChecked", boolean.class), new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
@@ -379,6 +404,18 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             addPreferenceFragmentBindings(plan, recommend, preference, state,
                     Collections.singletonMap(Policy.PERSONALIZED_KEY, false));
         }
+    }
+
+    private static XC_MethodHook rowPersistence(Class<?> state, Map<String, Boolean> preferences, boolean write) {
+        return new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                Boolean desired = adaptiveRowValue(param.thisObject, state, preferences);
+                if (desired != null) {
+                    param.setResult(write ? Boolean.TRUE : desired);
+                }
+            }
+        };
     }
 
     private static void addAdaptiveRowBindings(List<Binding> plan, Class<?> preference, Class<?> state,

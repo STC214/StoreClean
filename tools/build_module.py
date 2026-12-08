@@ -12,6 +12,9 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+from file_transactions import analysis_lock, replace_set, transaction_lock, write_json
+from compare_apks import LEGACY, SNAPSHOT, PERSONALIZED, identity
+from collect_evidence import LEGACY_EVIDENCE, SNAPSHOT_EVIDENCE, attest_evidence
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +57,15 @@ def create_work_directory():
 
 
 def promote_release(staging, release):
+    with transaction_lock(release_lock(release)):
+        promote_locked(staging, release)
+
+
+def release_lock(release):
+    return release.parent / "module/build/.release-transaction.lock"
+
+
+def promote_locked(staging, release):
     stem = "storeclean-" + VERSION
     verification = staging / (stem + "-verification.json")
     record = json.loads(verification.read_text(encoding="utf-8"))
@@ -62,15 +74,19 @@ def promote_release(staging, release):
     for key, name in names.items():
         if sha256(staging / name) != record[key + "_sha256"]:
             raise ValueError("Staged artifact hash mismatch: " + name)
-    release.mkdir(parents=True, exist_ok=True)
     artifacts = release.parent / "analysis/release_artifacts"
-    artifacts.mkdir(parents=True, exist_ok=True)
-    for name in list(names.values()) + [stem + ".apk.idsig"]:
-        source = staging / name
-        if source.is_file():
-            destination = release if name == names["apk"] else artifacts
-            source.replace(destination / name)
-    verification.replace(artifacts / verification.name)
+    sidecar = staging / (stem + ".apk.idsig")
+    if record.get("idsig_sha256") is not None and sha256(sidecar) != record["idsig_sha256"]:
+        raise ValueError("Staged signature sidecar hash mismatch")
+    # APK and its verification record are committed last. A failed replacement restores its predecessors.
+    replacements = [(staging / names[key], artifacts / names[key]) for key in ("patch", "source_zip")]
+    if sidecar.is_file():
+        replacements.append((sidecar, artifacts / sidecar.name))
+    elif (artifacts / sidecar.name).exists():
+        raise ValueError("New APK has no signature sidecar but an old sidecar would remain")
+    replacements.extend([(staging / names["apk"], release / names["apk"]),
+                         (verification, artifacts / verification.name)])
+    replace_set(staging, replacements, already_locked=True)
 
 
 def run(command):
@@ -90,6 +106,13 @@ def run(command):
 
 
 def preflight():
+    with analysis_lock(ROOT):
+        return preflight_locked()
+
+
+def preflight_locked():
+    if not __debug__:
+        raise RuntimeError("Run the APK build without Python optimization")
     for path in (ANDROID, API, BUILD_TOOLS / "aapt.exe", BUILD_TOOLS / "lib/d8.jar"):
         if not path.is_file():
             raise FileNotFoundError(path)
@@ -105,7 +128,7 @@ def preflight():
             data = image.read_bytes()
             assert data.startswith(b"\x89PNG\r\n\x1a\n")
             assert struct.unpack_from(">II", data, 16) == (size, size), image
-    comparisons = json.loads((ROOT / "analysis/comparison.json").read_text(encoding="utf-8"))
+    comparisons, inventory = verified_inventory(ROOT)
     required = {
         "PrefUtils": [
             "getBoolean(Ljava/lang/String;Z[Lcom/xiaomi/market/util/PrefUtils$PrefFile;)Z",
@@ -123,10 +146,44 @@ def preflight():
         ],
     }
     verified = []
+    expected_versions = LEGACY | {SNAPSHOT}
+    checked_versions = set()
     for version in comparisons["versions"]:
+        pair = (version["version"], version["version_code"])
+        if pair not in expected_versions:
+            continue
+        if pair in checked_versions:
+            raise ValueError(f"Ambiguous registered sample: {pair}")
         directory = ROOT / version["directory"]
+        entry = next((entry for entry in inventory if ROOT / entry["analysis_directory"] == directory
+                      and entry["sha256"] == version["sha256"]), None)
+        if entry is None or identity(directory) != pair:
+            raise ValueError(f"Registered sample identity mismatch: {pair}")
+        for field in ("file", "copy"):
+            if sha256(ROOT / entry[field]) != entry["sha256"]:
+                raise ValueError(f"Registered APK changed: {entry[field]}")
+        evidence = attest_evidence(ROOT, entry, LEGACY_EVIDENCE if pair in LEGACY else SNAPSHOT_EVIDENCE)
+        if comparisons.get("bound_evidence", {}).get(entry["sha256"]) != evidence:
+            raise ValueError(f"Evidence differs from the verified analysis generation: {pair}")
+        contracts = required
+        if pair == SNAPSHOT:
+            contracts = {key: list(value) for key, value in required.items()
+                         if key not in {"EntranceManager", "EntranceView"}}
+            contracts["OrchardEntranceManager"].append("isUserSwitchOn()Z")
+            contracts["Preference"].extend(["getKey()Ljava/lang/String;", "setEnabled(Z)V",
+                "setVisible(Z)V", "isVisible()Z", "isEnabled()Z", "notifyChanged()V",
+                "callChangeListener(Ljava/lang/Object;)Z"])
+            contracts["RecommendSettingsFragment"] = contracts["FunctionSettingsFragment"]
+            contracts["PreferenceLookupOwner"] = [
+                "addPreferencesFromResource(I)V", "setPreferencesFromResource(ILjava/lang/String;)V",
+                "onViewCreated(Landroid/view/View;Landroid/os/Bundle;)V", "onDestroyView()V",
+                "findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;",
+            ]
+            if (len(version["settings"]) != 17 or len(version["getter_candidates"]) != 12
+                    or version.get("additional_switches") != {PERSONALIZED: False}):
+                raise ValueError("Snapshot comparison is incomplete")
         count = 0
-        for name, signatures in required.items():
+        for name, signatures in contracts.items():
             source = (directory / (name + ".smali")).read_text(encoding="utf-8")
             methods = re.findall(r"^\.method (.+)$", source, re.MULTILINE)
             for signature in signatures:
@@ -145,14 +202,36 @@ def preflight():
             signature = "launchOrchard(" + "".join(parameters[:length]) + ")V"
             assert any(method.endswith(" " + signature) for method in launches), signature
         count += len(launches) + len(h5)
-        assert count == 29 + len(launches) + len(h5)
-        verified.append({"version": version["version"], "mandatory_hook_signatures": count,
+        if pair in LEGACY:
+            assert count == 29 + len(launches) + len(h5)
+        checked_versions.add(pair)
+        verified.append({"version": version["version"], "analysis_generation": comparisons["generation"],
+                         "mandatory_hook_signatures": count,
                          "orchard_launches": len(launches), "h5_launches": len(h5), "status": "PASS"})
+    if expected_versions != checked_versions:
+        raise ValueError(f"Missing registered analysis versions: {sorted(expected_versions - checked_versions)}")
     print(f"PASS preflight: complete hook signatures exist in all {len(verified)} APK versions")
     return verified
 
 
-def write_patch(destination):
+def verified_inventory(root):
+    directory = root / "analysis"
+    inventory_bytes = (directory / "inventory.json").read_bytes()
+    names = ("comparison.json", "verification.json", "verification_commands.json")
+    raw = [(directory / name).read_bytes() for name in names]
+    reports = [json.loads(data) for data in raw]
+    expected_inventory = hashlib.sha256(inventory_bytes).hexdigest()
+    generation = reports[0].get("generation")
+    if not generation or any(report.get("generation") != generation
+                             or report.get("inventory_sha256") != expected_inventory for report in reports):
+        raise ValueError("Analysis reports are missing, stale or mixed; run tools/verify_analysis.py")
+    expected = {name: hashlib.sha256(data).hexdigest() for name, data in zip(names[:2], raw)}
+    if reports[2].get("report_hashes") != expected:
+        raise ValueError("Analysis reports changed after verification; run tools/verify_analysis.py")
+    return {**reports[0], "bound_evidence": reports[2].get("bound_evidence") or {}}, json.loads(inventory_bytes)
+
+
+def source_paths():
     sources = [MODULE / "AndroidManifest.xml", MODULE / ".gitignore"]
     for directory in ("src", "tests", "fixtures", "res", "assets"):
         sources.extend(path for path in (MODULE / directory).rglob("*") if path.is_file())
@@ -165,8 +244,13 @@ def write_patch(destination):
     ))
     if (MODULE / "README.md").exists():
         sources.append(MODULE / "README.md")
+    return sorted(sources)
+
+
+def write_patch(destination):
+    sources = source_paths()
     patch = []
-    for path in sorted(sources):
+    for path in sources:
         name = path.relative_to(ROOT).as_posix()
         if path.suffix.lower() == ".png":
             # Native Git emits an applyable binary patch; exit 1 means a difference exists.
@@ -185,6 +269,11 @@ def write_patch(destination):
 def refresh_sources():
     """Refresh source-only deliverables while preserving the installed, verified APK bytes."""
     release = ROOT / "release"
+    with transaction_lock(release_lock(release)):
+        refresh_locked()
+
+
+def refresh_locked():
     verification = ARTIFACTS / ("storeclean-" + VERSION + "-verification.json")
     record = json.loads(verification.read_text(encoding="utf-8"))
     apk = Path(record["apk"])
@@ -200,30 +289,40 @@ def refresh_sources():
     record["artifact_directory"] = str(ARTIFACTS)
     with zipfile.ZipFile(apk) as archive:
         assert archive.testzip() is None
-    files = write_patch(Path(record["patch"]))
-    run(["git", "apply", "--check", "--directory=module/build/patch-check", record["patch"]])
-    with zipfile.ZipFile(record["source_zip"], "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    work = create_work_directory()
+    patch = work / Path(record["patch"]).name
+    source_zip = work / Path(record["source_zip"]).name
+    files = write_patch(patch)
+    run(["git", "apply", "--check", "--directory=module/build/patch-check", patch])
+    with zipfile.ZipFile(source_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in files:
             archive.write(path, path.relative_to(ROOT).as_posix())
-    with zipfile.ZipFile(record["source_zip"]) as archive:
+    with zipfile.ZipFile(source_zip) as archive:
         assert archive.testzip() is None
         assert all(archive.read(path.relative_to(ROOT).as_posix()) == path.read_bytes() for path in files)
-    record["patch_sha256"] = sha256(Path(record["patch"]))
-    record["source_zip_sha256"] = sha256(Path(record["source_zip"]))
+    record["patch_sha256"] = sha256(patch)
+    record["source_zip_sha256"] = sha256(source_zip)
     rollback = run([sys.executable, "-X", "utf8", "tools/rollback_module.py"])
     assert "DRY RUN: no device command executed" in rollback["stdout"]
     record["source_refresh_commands"] = RECORDS
     # Preserve this build's runtime status. Never attach an older APK's observations.
-    verification.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    assert sha256(apk) == record["apk_sha256"]
+    staged_verification = work / verification.name
+    write_json(staged_verification, record)
+    require_matching_inputs(record)
+    if sha256(apk) != record["apk_sha256"]:
+        raise ValueError("APK changed during source refresh")
+    replace_set(work, [(patch, Path(record["patch"])), (source_zip, Path(record["source_zip"])),
+                       (staged_verification, verification)], already_locked=True)
     print("PASS refreshed source ZIP and patch; APK bytes and runtime status unchanged")
 
 
 def main():
     RECORDS.clear()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-inputs", action="store_true")
-    parser.add_argument("--refresh-sources", action="store_true", help="Refresh documentation/source artifacts without rebuilding APK")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check-inputs", action="store_true")
+    modes.add_argument("--refresh-sources", action="store_true", help="Refresh documentation/source artifacts without rebuilding APK")
+    modes.add_argument("--stage-only", action="store_true", help="Verify an isolated build without replacing release files")
     args = parser.parse_args()
     targets = preflight()
     if args.check_inputs:
@@ -276,10 +375,12 @@ def main():
         assert "android:icon" in manifest["stdout"] and "android:roundIcon" in manifest["stdout"]
         assert badging["stdout"].count("application-icon-") >= 5
     predecessor_version = {
-        "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4", "1.1.4": "1.1.3",
+        "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4", "1.1.4": "1.1.3",
         "1.1.3": "1.1.2", "1.1.2": "1.1.1", "1.1.1": "1.1.0",
     }.get(VERSION, "1.0.0")
     predecessor = release / f"storeclean-{predecessor_version}.apk"
+    if not predecessor.is_file():
+        predecessor = ARTIFACTS / predecessor.name
     continuity = {"status": "baseline APK not present"}
     if predecessor.is_file():
         baseline_signing = run(["java", "-jar", BUILD_TOOLS / "lib/apksigner.jar", "verify", "--print-certs", predecessor])
@@ -328,6 +429,7 @@ def main():
     assert compilation_inputs() == input_snapshot, "APK sources changed during the build; rebuild required"
     record = {
         "version": VERSION,
+        "work_directory": str(work),
         "compilation_inputs": input_snapshot,
         "version_code": VERSION_CODE,
         "channel": "release",
@@ -336,11 +438,12 @@ def main():
         "packaged_icons": packaged_icons,
         "predecessor_continuity": continuity,
         "predecessor_runtime_evidence": "analysis/RUNTIME_VALIDATION.md (0.1.0 on app store 4.126.10 only)",
-        "apk": str(release / apk.name),
+        "apk": str(apk if args.stage_only else release / apk.name),
         "apk_sha256": sha256(apk),
-        "patch": str(ARTIFACTS / patch.name),
+        "idsig_sha256": sha256(apk.with_name(apk.name + ".idsig")),
+        "patch": str(patch if args.stage_only else ARTIFACTS / patch.name),
         "patch_sha256": sha256(patch),
-        "source_zip": str(ARTIFACTS / source_zip.name),
+        "source_zip": str(source_zip if args.stage_only else ARTIFACTS / source_zip.name),
         "source_zip_sha256": sha256(source_zip),
         "defined_dex_classes": defined_classes,
         "rollback": {"script": str(ROOT / "tools/rollback_module.py"), "dry_run": "PASS", "device_execution": "NOT TESTED"},
@@ -350,13 +453,19 @@ def main():
         "commands": RECORDS,
         "device_runtime": "NOT TESTED FOR THIS APK; predecessor evidence is recorded separately",
         "fixture_scope": "Production callbacks are tested with explicit host fakes; no Android rendering or real Xposed engine is executed",
-        "artifact_directory": str(ARTIFACTS),
+        "artifact_directory": str(staging if args.stage_only else ARTIFACTS),
     }
     verification = staging / ("storeclean-" + VERSION + "-verification.json")
     verification.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     assert json.loads(verification.read_text(encoding="utf-8"))["apk_sha256"] == sha256(apk)
-    promote_release(staging, release)
-    print(f"BUILT {record['apk']}\nSHA256 {record['apk_sha256']}\nVERIFIED {ARTIFACTS / verification.name}")
+    with analysis_lock(ROOT):
+        comparison, _ = verified_inventory(ROOT)
+        if comparison["generation"] != targets[0]["analysis_generation"]:
+            raise ValueError("Verified analysis changed during the build; rebuild required")
+        if not args.stage_only:
+            promote_release(staging, release)
+    print(f"BUILT {record['apk']}\nSHA256 {record['apk_sha256']}\nVERIFIED "
+          f"{verification if args.stage_only else ARTIFACTS / verification.name}")
 
 
 if __name__ == "__main__":

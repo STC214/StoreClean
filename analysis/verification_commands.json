@@ -1,15 +1,8 @@
 {
   "records": [
     {
-      "command": [
-        "F:\\Programer\\miniforge3\\python.exe",
-        "-X",
-        "utf8",
-        "tools/compare_apks.py"
-      ],
-      "exit_code": 0,
-      "stdout": "4.126.10 (40007640): original/copy SHA-256 PASS; 16 settings; 15 getter candidates PASS\n4.126.s.1 (40007621): original/copy SHA-256 PASS; 16 settings; 15 getter candidates PASS\n4.126.s.2 (40007622): original/copy SHA-256 PASS; 16 settings; 15 getter candidates PASS\n4.127.11 (40007661): original/copy SHA-256 PASS; 16 settings; 15 getter candidates PASS\n{\"category\": \"导航栏管理\", \"title\": \"视频专区\", \"key\": \"pref_key_short_play\", \"required\": false}\n{\"category\": \"导航栏管理\", \"title\": \"活动专题页\", \"key\": \"pref_key_h5_topic\", \"required\": false}\n{\"category\": \"导航栏管理\", \"title\": \"软件-全球上网\", \"key\": \"pref_key_global_net\", \"required\": false}\n{\"category\": \"导航栏管理\", \"title\": \"软件-快应用\", \"key\": \"pref_key_quick_app\", \"required\": false}\n{\"category\": \"游戏服务管理\", \"title\": \"自动生成云游戏桌面图标\", \"key\": \"pref_key_cloud_game_icon\", \"required\": false}\n{\"category\": \"游戏服务管理\", \"title\": \"显示游戏抽奖\", \"key\": \"pref_key_support_game_lottery\", \"required\": false}\n{\"category\": \"游戏服务管理\", \"title\": \"小游戏服务\", \"key\": \"pref_key_mini_game\", \"required\": false}\n{\"category\": \"游戏服务管理\", \"title\": \"显示首页最近使用的小程序\", \"key\": \"pref_key_mini_program_switch\", \"required\": false}\n{\"category\": \"我的页功能管理\", \"title\": \"手机清理功能\", \"key\": \"pref_key_phone_clean\", \"required\": true}\n{\"category\": \"我的页功能管理\", \"title\": \"开启应用安全检测\", \"key\": \"pref_key_app_security_check\", \"required\": null}\n{\"category\": \"我的页功能管理\", \"title\": \"应用锁\", \"key\": \"pref_key_app_lock\", \"required\": true}\n{\"category\": \"我的页功能管理\", \"title\": \"权限管理\", \"key\": \"pref_key_permission_management\", \"required\": true}\n{\"category\": \"我的页功能管理\", \"title\": \"互联升级\", \"key\": \"pref_key_milink_service\", \"required\": true}\n{\"category\": \"其他功能管理\", \"title\": \"显示福利活动\", \"key\": \"pref_key_need_welfare\", \"required\": false}\n{\"category\": \"其他功能管理\", \"title\": \"未成年人模式\", \"key\": \"pref_key_child_mode_setting\", \"required\": false}\n{\"category\": \"其他功能管理\", \"title\": \"果园入口\", \"key\": \"pref_key_orchard\", \"required\": false}\n",
-      "stderr": ""
+      "operation": "compare_apks.build_reports",
+      "exit_code": 0
     },
     {
       "command": [
@@ -58,6 +51,19 @@
         "verify",
         "--print-certs",
         "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\apk_4\\input.apk"
+      ],
+      "exit_code": 0,
+      "stdout": "Signer #1 certificate DN: EMAILADDRESS=miui@xiaomi.com, CN=MIUI, OU=MIUI, O=Xiaomi, L=Beijing, ST=Beijing, C=CN\nSigner #1 certificate SHA-256 digest: c9009d01ebf9f5d0302bc71b2fe9aa9a47a432bba17308a3111b75d7b2149025\nSigner #1 certificate SHA-1 digest: 7b6dc7079c34739ce81159719fb5eb61d2a03225\nSigner #1 certificate MD5 digest: 701478a1e3b4b7e3978ea69469410f13\n",
+      "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n"
+    },
+    {
+      "command": [
+        "java",
+        "-jar",
+        "F:/Android/Sdk/build-tools/36.1.0/lib/apksigner.jar",
+        "verify",
+        "--print-certs",
+        "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
       ],
       "exit_code": 0,
       "stdout": "Signer #1 certificate DN: EMAILADDRESS=miui@xiaomi.com, CN=MIUI, OU=MIUI, O=Xiaomi, L=Beijing, ST=Beijing, C=CN\nSigner #1 certificate SHA-256 digest: c9009d01ebf9f5d0302bc71b2fe9aa9a47a432bba17308a3111b75d7b2149025\nSigner #1 certificate SHA-1 digest: 7b6dc7079c34739ce81159719fb5eb61d2a03225\nSigner #1 certificate MD5 digest: 701478a1e3b4b7e3978ea69469410f13\n",
@@ -152,9 +158,123 @@
       "PrefUtils.smali": "2ff35248c34bc6435ac884a52c0c501941fb39b717e3ac92dbb74d48f8fc5e66",
       "SettingsUtils.smali": "b6b431d985b0a06de3a0a8be9fab4c00496e5195fd84da640175cd17fbf1b76a",
       "TwoStatePreference.smali": "d2c7750746cc1b79f8a637981ee633e2076cda31bd2b46399a3b9c710e5a3af7"
+    },
+    "work_4.131.10": {
+      "DoubleTabProxyActivityWrapper.smali": "bfe3b4d401bf4907384b443e3721b3069dc3455fa776fb3e06e20a2bfced55a6",
+      "EntranceConfig.smali": "f04f49686d08eb142ddc5cbd46c8921c5d97b7569f468b140ace5f2a6fd8aca1",
+      "EntranceManager.smali": "ce9ccbeb3230441152da5aa441bd34a61446a2d298cd06205d482de7a63b699f",
+      "EntranceView.smali": "e6c547c2119e9afabcf548854ca9f57d7b1fe0a931522a0e56a24232e9d05091",
+      "FunctionSettingsFragment.smali": "691e397e8fe144786a7d313427f2b16a1aca204bd360ff5f2cbc3a65abe54582",
+      "HomeFeatureTabFragment.smali": "cb9382238607fc9e8185bf250e206ab1c1a936c82874a6b72fc3a20ace109f56",
+      "IncentiveRouter.smali": "af6770be079fdb1458c7aaa4b490950ded7b71434f6029c3bebc1075c556ded6",
+      "IncentiveSDKHelper.smali": "738b626938b4fb76f74e83de389989412e27b0804dff82dde9b19ab8f68bfe59",
+      "MainSearchContainer.smali": "b82bbd4c0bf56cc030392853229175f57823dc996dd30709605060a37edab151",
+      "MarketTabActivity.smali": "07a2f7accb2e3e4b5ff00f1d361202ff19eda2962a03c4cbb9030670e75e99f7",
+      "NativeHomePagePagerFragment.smali": "7a677daff1bf7ea25834ffec4ecaddfc28b7c79fab6191e170b5ad2a57f868ae",
+      "OrchardEntranceManager.smali": "7b40ab18898494a739faf9340256d54542d96ccad0c26eb8b2bb2500d726a095",
+      "OrchardSdkHelper.smali": "dc8e246859514479c7c61c3b83be1ccfa52a62fb5a96133f5e071fe01843d15b",
+      "PageConfig.smali": "efaaaabfbbf703ae4a400fe74fd95f4a1c4cb4bd55e4544e744da0571f8b78f7",
+      "Preference.smali": "bd66bf49b73c923360a45d89b2ce44bd513a36f3fb66111451698105f1268a7e",
+      "PreferenceHelperKt.smali": "dfa508ed59f200ee925bda2e2e2cb81183f730ac805ebb5e5951895aa3491aef",
+      "PreferenceLookupOwner.smali": "7fd6fa79cab2236f16ec940909594703b0c10aa9ec11613cfd272e404386b729",
+      "PrefUtils.smali": "700abf5fe9a843a2ea349ec3bad0128951e586f4c608e10eb418ffb1ad2ecbbb",
+      "RecommendSettingsFragment.smali": "b9bb0c586c276d30b7ca3430b9d4ebabbfd07727e39e43069af76750a79a22e1",
+      "SettingsUtils.smali": "2c41051e10736122fbbf0d0030fadee0cc13305ebbabc52d971419b14226f731",
+      "TwoStatePreference.smali": "7d3553c067f6d612b741feae046d2fb8edcb2b46d7b7a273b20789b954a1ac51"
+    }
+  },
+  "sample_coverage": {
+    "4.126.10": "registered",
+    "4.126.s.1": "registered",
+    "4.126.s.2": "registered",
+    "4.127.11": "registered",
+    "4.131.10": "registered"
+  },
+  "bound_evidence": {
+    "14dd58663e83d83dc6ab0f95af88be3d2b96ca28c651e3e8f7b0144807e4c05a": {
+      "analysis/apk_1/EntranceManager.smali": "ff5412db060c46bc7493d7d241dd4d51b2f514d85b7692f9f8a0cbbbcc4379db",
+      "analysis/apk_1/EntranceView.smali": "5ff964276ca243a29c6846a619dfada636b3683aa61dcc6f2042f5d39861e284",
+      "analysis/apk_1/FunctionSettingsFragment.smali": "323618ef680d051fdc1f1a2b91cba6f0d925b1cc7516e08794a3de2bf1d09bf5",
+      "analysis/apk_1/OrchardEntranceManager.smali": "1ee9e5153279e78c1c05448c3d7fbaf738f001b9e527cd553369546fa29bc2c7",
+      "analysis/apk_1/OrchardSdkHelper.smali": "cfec8970670ce75a1fd6e3ec2220ac21b20c7c26fde439a352a82c6233b976a4",
+      "analysis/apk_1/PrefUtils.smali": "f6e612ba94e539558573a4c34c091c1034d0fd82b6f12142a8ead38d6e0967c4",
+      "analysis/apk_1/Preference.smali": "578f969fd3744947007a0d43b244c4ee42bbf2105ff93d5a68c96d31a8fb23fc",
+      "analysis/apk_1/SettingsUtils.smali": "e10cd9f19679635844b4f597d35931e6a16c62b8ddbedd85b3369191ba66ab04",
+      "analysis/apk_1/TwoStatePreference.smali": "cd5ac2ee36bfe338ec238a73fdf7c37643497eeb60f124c4c49e74590561ddef",
+      "analysis/apk_1/badging.txt": "b39ad90930c776a5c879690771a38996cd36a578471fabea388ff8482a38341a",
+      "analysis/apk_1/function_settings.xmltree.txt": "35dce35f810eaf1828cc568cfb1a6f00abd7263fdd109a83aa053606642d3749",
+      "analysis/apk_1/resources.txt": "64ef90f16157b081fb237289609cda5b7296342950cf578ff41f99c285f3c037",
+      "analysis/apk_1/signature.txt": "e03d8f867dab66359a32b486468931e62b791c7f342d246dec7011ea53395358"
+    },
+    "e91411e74218b2cea0da73e5a0ad3859524583107abb7b928534885c7e0e720b": {
+      "analysis/apk_2/EntranceManager.smali": "e2e0c5e3487e189fec96a9e2e338bf82145a52a1e81a2ab79df1fc40f2fea9f6",
+      "analysis/apk_2/EntranceView.smali": "abf13a9f7b44b7efafc2359fa069c2b2aa3663066eb014e3ffae8f265da7df1a",
+      "analysis/apk_2/FunctionSettingsFragment.smali": "07d8e7c63deb76c8f4c8793c0860efad5d4076185cb6065d4515735daa9be64e",
+      "analysis/apk_2/OrchardEntranceManager.smali": "90f13fcaf78becdf283e9348a14d05affe3041dc24bf5d7646c17ddd5737db60",
+      "analysis/apk_2/OrchardSdkHelper.smali": "df6011d10dd384c8ce5acdc5f12977e21eadf2902c5b0cbeafd03eeb8eeb9d81",
+      "analysis/apk_2/PrefUtils.smali": "19e7335e16a163fe606f9d56eafc335082c87d630d27cd50ea3db8fc4bef42ee",
+      "analysis/apk_2/Preference.smali": "578f969fd3744947007a0d43b244c4ee42bbf2105ff93d5a68c96d31a8fb23fc",
+      "analysis/apk_2/SettingsUtils.smali": "91f97e47ffa00781bf4344d9014780c67daf92c920424fb14d1322b90902f04e",
+      "analysis/apk_2/TwoStatePreference.smali": "cd5ac2ee36bfe338ec238a73fdf7c37643497eeb60f124c4c49e74590561ddef",
+      "analysis/apk_2/badging.txt": "f214dfc2c0afec3ee77ebdbb5a17a49f8b8663873744cfe688a80a6c72380b03",
+      "analysis/apk_2/function_settings.xmltree.txt": "b96cf60ca1b16143e52bf10f56e62d04b99d52001e0bc906ff1cd4e087010150",
+      "analysis/apk_2/resources.txt": "fab14fc60bef23e37d32d59ecc6d4e020fada86cdc0c1508ffbf8f3eaebd5cf3",
+      "analysis/apk_2/signature.txt": "e03d8f867dab66359a32b486468931e62b791c7f342d246dec7011ea53395358"
+    },
+    "bfcad45e5444e4024e5abadec64a08da0a296d229864ab9bb5c8e36ad8df7a72": {
+      "analysis/apk_3/EntranceManager.smali": "e2e0c5e3487e189fec96a9e2e338bf82145a52a1e81a2ab79df1fc40f2fea9f6",
+      "analysis/apk_3/EntranceView.smali": "abf13a9f7b44b7efafc2359fa069c2b2aa3663066eb014e3ffae8f265da7df1a",
+      "analysis/apk_3/FunctionSettingsFragment.smali": "07d8e7c63deb76c8f4c8793c0860efad5d4076185cb6065d4515735daa9be64e",
+      "analysis/apk_3/OrchardEntranceManager.smali": "90f13fcaf78becdf283e9348a14d05affe3041dc24bf5d7646c17ddd5737db60",
+      "analysis/apk_3/OrchardSdkHelper.smali": "df6011d10dd384c8ce5acdc5f12977e21eadf2902c5b0cbeafd03eeb8eeb9d81",
+      "analysis/apk_3/PrefUtils.smali": "19e7335e16a163fe606f9d56eafc335082c87d630d27cd50ea3db8fc4bef42ee",
+      "analysis/apk_3/Preference.smali": "578f969fd3744947007a0d43b244c4ee42bbf2105ff93d5a68c96d31a8fb23fc",
+      "analysis/apk_3/SettingsUtils.smali": "91f97e47ffa00781bf4344d9014780c67daf92c920424fb14d1322b90902f04e",
+      "analysis/apk_3/TwoStatePreference.smali": "cd5ac2ee36bfe338ec238a73fdf7c37643497eeb60f124c4c49e74590561ddef",
+      "analysis/apk_3/badging.txt": "cea24656aee2e1f405297bab2d4678be26c7750e223cbc7e33a2547c83aae599",
+      "analysis/apk_3/function_settings.xmltree.txt": "b96cf60ca1b16143e52bf10f56e62d04b99d52001e0bc906ff1cd4e087010150",
+      "analysis/apk_3/resources.txt": "fab14fc60bef23e37d32d59ecc6d4e020fada86cdc0c1508ffbf8f3eaebd5cf3",
+      "analysis/apk_3/signature.txt": "e03d8f867dab66359a32b486468931e62b791c7f342d246dec7011ea53395358"
+    },
+    "1ac3be37cf56b29f417278903bca831e1623662e663b86b901316fae6fcebd10": {
+      "analysis/apk_4/EntranceManager.smali": "e4f1ec3e05d930410bb024dbaa35e888c878fcda766e8ece316e7612853aa904",
+      "analysis/apk_4/EntranceView.smali": "ca98cb59664fa38779d09fc4e515bee74bdc05307594f032ec152c3a05e5bed4",
+      "analysis/apk_4/FunctionSettingsFragment.smali": "eaa0dc3d92f3f14662ff032fd20133f4bc0a062e5648fdb6ba3ed1883e805176",
+      "analysis/apk_4/OrchardEntranceManager.smali": "be7d619322962a2b86a3d7e9ada67965f3bd034a480790909999cf9b2d3ec96d",
+      "analysis/apk_4/OrchardSdkHelper.smali": "567a079241f67756020d34184cb83f52abd682aa575955c5ac09d3feeca263a8",
+      "analysis/apk_4/PrefUtils.smali": "2ff35248c34bc6435ac884a52c0c501941fb39b717e3ac92dbb74d48f8fc5e66",
+      "analysis/apk_4/Preference.smali": "f9c423f99318397cd1bd48b11d438bdfb60c6124a8152b7b4acdcc389373b956",
+      "analysis/apk_4/SettingsUtils.smali": "b6b431d985b0a06de3a0a8be9fab4c00496e5195fd84da640175cd17fbf1b76a",
+      "analysis/apk_4/TwoStatePreference.smali": "d2c7750746cc1b79f8a637981ee633e2076cda31bd2b46399a3b9c710e5a3af7",
+      "analysis/apk_4/badging.txt": "254e46d1d0f7298cb21a57da13487364859373f954c29d4f7914e958ad13db89",
+      "analysis/apk_4/function_settings.xmltree.txt": "203f4806c8766fe2fdd95ec5898019e7021223e75524ceb4ca3784899bbed643",
+      "analysis/apk_4/resources.txt": "116cbd1d864e71e0e97ccf72fbc09f118581f711d4b129467dbc62d1ad862bbf",
+      "analysis/apk_4/signature.txt": "e03d8f867dab66359a32b486468931e62b791c7f342d246dec7011ea53395358"
+    },
+    "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc": {
+      "analysis/work_4.131.10/FunctionSettingsFragment.smali": "691e397e8fe144786a7d313427f2b16a1aca204bd360ff5f2cbc3a65abe54582",
+      "analysis/work_4.131.10/OrchardEntranceManager.smali": "7b40ab18898494a739faf9340256d54542d96ccad0c26eb8b2bb2500d726a095",
+      "analysis/work_4.131.10/OrchardSdkHelper.smali": "dc8e246859514479c7c61c3b83be1ccfa52a62fb5a96133f5e071fe01843d15b",
+      "analysis/work_4.131.10/PrefUtils.smali": "700abf5fe9a843a2ea349ec3bad0128951e586f4c608e10eb418ffb1ad2ecbbb",
+      "analysis/work_4.131.10/Preference.smali": "bd66bf49b73c923360a45d89b2ce44bd513a36f3fb66111451698105f1268a7e",
+      "analysis/work_4.131.10/PreferenceLookupOwner.smali": "7fd6fa79cab2236f16ec940909594703b0c10aa9ec11613cfd272e404386b729",
+      "analysis/work_4.131.10/RecommendSettingsFragment.smali": "b9bb0c586c276d30b7ca3430b9d4ebabbfd07727e39e43069af76750a79a22e1",
+      "analysis/work_4.131.10/SettingsUtils.smali": "2c41051e10736122fbbf0d0030fadee0cc13305ebbabc52d971419b14226f731",
+      "analysis/work_4.131.10/TwoStatePreference.smali": "7d3553c067f6d612b741feae046d2fb8edcb2b46d7b7a273b20789b954a1ac51",
+      "analysis/work_4.131.10/badging.txt": "7e6e3a61071991f12166c3325643ba71a64624d6e9ac783ea6a9bcd8241da175",
+      "analysis/work_4.131.10/function_settings.xmltree.txt": "dcf6700141ee29043fb376194f7b9db950b3532e03f13f57a93f991841ea9cf3",
+      "analysis/work_4.131.10/recommend_settings.xmltree.txt": "df51870bb017b938963b3aae0514251a7559039baa3033415d3aa73425b800f9",
+      "analysis/work_4.131.10/resources.txt": "49f2249a220ee74e5ac0347f7409d5eb69980ec75914aaf4b362ae30dbf7fd68",
+      "analysis/work_4.131.10/signature.txt": "e03d8f867dab66359a32b486468931e62b791c7f342d246dec7011ea53395358"
     }
   },
   "s1_s2_collected_classes_identical": true,
   "device_runtime": "NOT TESTED",
-  "module_build": "See module build verification record"
+  "module_build": "See module build verification record",
+  "generation": "52eba86d80f54602a9b3bcbdf4bba21d",
+  "inventory_sha256": "ad7eb961edff18a1001d404e0671f86fbdd77a022002ad4968142fbc8ae5062f",
+  "report_hashes": {
+    "comparison.json": "a28f6c93f6573007039f37b7ab82a9612dafcb11459b980c7d687a99ba17c917",
+    "verification.json": "b191ee6b15abde6f5747fe92a8c7ce1ed6584700a5ce409dd1ec88d97d900b69"
+  }
 }

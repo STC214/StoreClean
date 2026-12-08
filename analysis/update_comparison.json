@@ -1,8 +1,8 @@
 {
-  "apk_sha256": "1ac3be37cf56b29f417278903bca831e1623662e663b86b901316fae6fcebd10",
-  "directory": "analysis\\apk_4",
+  "apk_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc",
+  "directory": "analysis\\work_4.131.10",
   "baseline_directory": "analysis\\apk_1",
-  "schemas_equal": true,
+  "schemas_equal": false,
   "settings": [
     {
       "category": "导航栏管理",
@@ -56,7 +56,7 @@
       "category": "我的页功能管理",
       "title": "手机清理功能",
       "key": "pref_key_phone_clean",
-      "required": true
+      "required": null
     },
     {
       "category": "我的页功能管理",
@@ -68,19 +68,19 @@
       "category": "我的页功能管理",
       "title": "应用锁",
       "key": "pref_key_app_lock",
-      "required": true
+      "required": null
     },
     {
       "category": "我的页功能管理",
       "title": "权限管理",
       "key": "pref_key_permission_management",
-      "required": true
+      "required": null
     },
     {
       "category": "我的页功能管理",
       "title": "互联升级",
       "key": "pref_key_milink_service",
-      "required": true
+      "required": null
     },
     {
       "category": "其他功能管理",
@@ -99,24 +99,30 @@
       "title": "果园入口",
       "key": "pref_key_orchard",
       "required": false
+    },
+    {
+      "category": "其他功能管理",
+      "title": "点击详情页图片自动跳转视频专区",
+      "key": "pref_key_five_image_video_play",
+      "required": false
     }
   ],
   "classes": [
     {
       "class": "com.xiaomi.market.business_ui.settings.function.FunctionSettingsFragment",
       "identical_smali": false,
-      "added_methods": [],
+      "added_methods": [
+        "public onStop()V"
+      ],
       "removed_methods": []
     },
     {
       "class": "com.xiaomi.market.business_ui.settings.PreferenceHelperKt",
       "identical_smali": false,
       "added_methods": [
-        "private static final handleClearCache$lambda$3(Landroid/content/DialogInterface;I)V",
-        "private static final handleClearUpdateRecord$lambda$4(Landroid/content/Context;Landroid/content/DialogInterface;I)V"
+        "private static final handleClearUpdateRecord$lambda$6(Landroid/content/Context;Landroid/content/DialogInterface;I)V"
       ],
       "removed_methods": [
-        "private static final handleClearCache$lambda$4(Landroid/content/DialogInterface;I)V",
         "private static final handleClearUpdateRecord$lambda$5(Landroid/content/Context;Landroid/content/DialogInterface;I)V"
       ]
     },
@@ -129,13 +135,22 @@
     {
       "class": "com.xiaomi.market.util.OrchardEntranceManager",
       "identical_smali": false,
-      "added_methods": [],
+      "added_methods": [
+        "public static final isOrchardEntrySupported()Z",
+        "public static final isOrchardSupported()Z",
+        "public static final isOrchardUrl(Ljava/lang/String;)Z",
+        "public static final isSwitchVisible()Z",
+        "public static final isUserSwitchOn()Z",
+        "public static final updateSwitchVisible(Z)Z"
+      ],
       "removed_methods": []
     },
     {
       "class": "com.xiaomi.market.util.PrefUtils",
       "identical_smali": false,
-      "added_methods": [],
+      "added_methods": [
+        "public static varargs keysWithPrefix(Ljava/lang/String;[Lcom/xiaomi/market/util/PrefUtils$PrefFile;)Ljava/util/List;"
+      ],
       "removed_methods": []
     },
     {
@@ -148,37 +163,44 @@
       "class": "com.xiaomi.market.incentive.orchard.OrchardSdkHelper",
       "identical_smali": false,
       "added_methods": [
-        "public final ensureInitOrchard()V",
-        "public final fetchOrchardBannerData()V",
-        "public final getOrchardCompletedToday()Ljava/lang/Integer;",
-        "public final getOrchardIsNewUser()Z",
-        "public final getOrchardIsTaskDataReady()Z",
-        "public final getOrchardUpgradeTaskType()Ljava/lang/String;",
-        "public final launchOrchard(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;Z)V",
-        "public final launchOrchard(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;ZLl8/o;)V",
-        "public final launchOrchardH5$app_release(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;)V",
-        "public final setOnOrchardBannerDataReadyListener(Lkotlin/jvm/functions/Function0;)V",
-        "public static synthetic launchOrchard$default(Lcom/xiaomi/market/incentive/orchard/OrchardSdkHelper;Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;ZLl8/o;ILjava/lang/Object;)V",
-        "public static synthetic launchOrchardH5$app_release$default(Lcom/xiaomi/market/incentive/orchard/OrchardSdkHelper;Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;ILjava/lang/Object;)V"
+        "private final notifyTaskInitListeners(Z)V",
+        "private final recordExternalDpEntry(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+        "private final registerAppVisibilityListener()V",
+        "private final trackExternalDpExitViewEvent()V",
+        "private static final reportUpgradeTaskProgress$lambda$3(Ljava/lang/String;Lcom/xiaomi/orchard/sdk/model/UpgradeTaskInfo;Ljava/util/List;Ljava/lang/String;)V",
+        "public final addOnTaskInitListener(Lmb/k;)V",
+        "public final notifyShortPlayExternalDpEntry(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+        "public final removeOnTaskInitListener(Lmb/k;)V",
+        "public final setOnTaskInitListener(Lmb/k;)V",
+        "public static final buildLaunchExt(Landroid/net/Uri;)Ljava/lang/String;",
+        "public static final synthetic access$getHasExternalDpEntry$p()Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "public static final synthetic access$notifyTaskInitListeners(Lcom/xiaomi/market/incentive/orchard/OrchardSdkHelper;Z)V",
+        "public static final synthetic access$trackExternalDpExitViewEvent(Lcom/xiaomi/market/incentive/orchard/OrchardSdkHelper;)V",
+        "public static synthetic notifyShortPlayExternalDpEntry$default(Lcom/xiaomi/market/incentive/orchard/OrchardSdkHelper;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V"
       ],
       "removed_methods": [
-        "public static synthetic launchOrchard$default(Lcom/xiaomi/market/incentive/orchard/OrchardSdkHelper;Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/util/Map;ILjava/lang/Object;)V"
+        "private static final reportUpgradeTaskProgress$lambda$2(Ljava/lang/String;Lcom/xiaomi/orchard/sdk/model/UpgradeTaskInfo;Ljava/util/List;Ljava/lang/String;)V",
+        "public final setOnTaskInitListener(Lkotlin/jvm/functions/Function0;)V",
+        "public static final synthetic access$getOnTaskInitListener$p()Lkotlin/jvm/functions/Function0;"
       ]
     },
     {
       "class": "com.xiaomi.market.incentive.IncentiveSDKHelper",
       "identical_smali": false,
       "added_methods": [
+        "public final buildFloatViewExtraMap$app_release(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Map;",
         "public final getTaskCenterUrl(Ljava/lang/String;)Ljava/lang/String;",
         "public final getTaskCenterUrl(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
         "public final getTaskCenterUrl(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-        "public final registerCountdownFloatViewController(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ll8/k;)Landroid/view/View;",
-        "public final registerFloatViewController(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ll8/k;)Landroid/view/View;",
+        "public final registerCountdownFloatViewController(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lmb/k;)Landroid/view/View;",
+        "public final registerDurationRewardGuide(Landroid/widget/RelativeLayout;Ljava/lang/String;Ljava/lang/String;I)Lcom/xiaomi/orchard/sdk/incentive/ui/taskflow/rewardguide/DurationRewardGuideManager;",
+        "public final registerFloatViewController(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lmb/k;)Landroid/view/View;",
         "public static synthetic getTaskCenterUrl$default(Lcom/xiaomi/market/incentive/IncentiveSDKHelper;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;",
-        "public static synthetic registerCountdownFloatViewController$default(Lcom/xiaomi/market/incentive/IncentiveSDKHelper;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ll8/k;ILjava/lang/Object;)Landroid/view/View;",
-        "public static synthetic registerFloatViewController$default(Lcom/xiaomi/market/incentive/IncentiveSDKHelper;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ll8/k;ILjava/lang/Object;)Landroid/view/View;"
+        "public static synthetic registerCountdownFloatViewController$default(Lcom/xiaomi/market/incentive/IncentiveSDKHelper;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lmb/k;ILjava/lang/Object;)Landroid/view/View;",
+        "public static synthetic registerFloatViewController$default(Lcom/xiaomi/market/incentive/IncentiveSDKHelper;Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lmb/k;ILjava/lang/Object;)Landroid/view/View;"
       ],
       "removed_methods": [
+        "private final buildFloatViewExtraMap(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Map;",
         "public final registerCountdownFloatViewController(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lba/k;)Landroid/view/View;",
         "public final registerFloatViewController(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Lba/k;)Landroid/view/View;",
         "public static synthetic getTaskCenterUrl$default(Lcom/xiaomi/market/incentive/IncentiveSDKHelper;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;",
@@ -191,8 +213,15 @@
       "identical_smali": false,
       "added_methods": [
         "private final createTabIntent(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Landroid/net/Uri;)Landroid/content/Intent;",
+        "private final isFromIncentiveForShortPlay(Landroid/net/Uri;)Z",
+        "private final launchFullScreenTaskCenter(Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;)V",
+        "private final launchSeriesMembershipShop(Landroid/content/Context;Landroid/net/Uri;)V",
+        "private final launchTaskCenterPage(Landroid/content/Context;Ljava/lang/String;)V",
         "private final moveExistingPlayletTaskToFront(Landroid/content/Context;)Z",
-        "public final handleTaskCenterBack(Landroid/content/Context;Ljava/lang/String;)Z"
+        "private final navigateByDeeplink(Landroid/content/Context;Landroid/net/Uri;)V",
+        "public final handleTaskCenterBack(Landroid/content/Context;Ljava/lang/String;)Z",
+        "public static final handleIncentivePage(Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;)Z",
+        "public static final navigateToSeriesMembership(Landroid/content/Context;Ljava/lang/String;)V"
       ],
       "removed_methods": [
         "private final closeShortPlayDrawerIfNeed()V",
@@ -203,28 +232,89 @@
     {
       "class": "com.xiaomi.market.business_ui.main.MarketTabActivity",
       "identical_smali": false,
-      "added_methods": [],
-      "removed_methods": []
+      "added_methods": [
+        "public onOrchardSwitchChange(Lcom/xiaomi/market/business_ui/settings/function/FunctionSettingsFragment$OrchardSwitchChangedData;)V",
+        "public static synthetic V(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)V",
+        "public static synthetic W(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)Z",
+        "public static synthetic X(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;Z)V",
+        "public static synthetic Z(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)V",
+        "static bridge synthetic b0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)Z",
+        "static bridge synthetic c0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)I",
+        "static bridge synthetic d0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;Z)V",
+        "static bridge synthetic e0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)V"
+      ],
+      "removed_methods": [
+        "public static synthetic U(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)V",
+        "public static synthetic V(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)Z",
+        "public static synthetic W(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;Z)V",
+        "public static synthetic X(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)V",
+        "static bridge synthetic Z(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)Z",
+        "static bridge synthetic b0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)I",
+        "static bridge synthetic c0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;Z)V",
+        "static bridge synthetic d0(Lcom/xiaomi/market/business_ui/main/MarketTabActivity;)V"
+      ]
     },
     {
       "class": "com.xiaomi.market.business_ui.main.home.NativeHomePagePagerFragment",
       "identical_smali": false,
       "added_methods": [
-        "private final refreshSubFragment(Ll8/k;)V",
-        "private static final refreshSubFragment$lambda$30(Ll8/k;)V",
-        "public static synthetic F(Ll8/k;)V"
+        "private final isH5TopicTopTab(I)Z",
+        "private final refreshSubFragment(Lmb/k;)V",
+        "private final updateBottomGradientForTopTab(Landroidx/fragment/app/Fragment;)V",
+        "private static final refreshSubFragment$lambda$30(Lmb/k;)V",
+        "public static synthetic C(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroidx/swiperefreshlayout/widget/SwipeRefreshLayout;Landroid/view/View;)Z",
+        "public static synthetic D(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;I)V",
+        "public static synthetic E(Lmb/k;)V",
+        "public static synthetic F(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/animation/ValueAnimator;)V",
+        "public static synthetic G(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/view/ViewStub;Landroid/view/View;)V",
+        "public static synthetic H(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic I(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Lcom/xiaomi/market/common/component/miniprogram/RecentMiniProgramContainerViewV2;Lcom/xiaomi/market/common/component/miniprogram/RecentMiniProgramCardWithPlatformComponent;)V",
+        "public static synthetic J(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic K(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/animation/ValueAnimator;)V",
+        "public static synthetic L(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic O(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/view/ViewStub;Landroid/view/View;)V",
+        "public static synthetic P(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Lcom/xiaomi/market/customappbarlayout/AppBarLayout;I)V",
+        "public static synthetic Q(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Ljava/util/List;)V",
+        "public static synthetic R(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic S(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;FLandroid/animation/ValueAnimator;)V"
       ],
       "removed_methods": [
         "private final refreshSubFragment(Lba/k;)V",
         "private static final refreshSubFragment$lambda$30(Lba/k;)V",
-        "public static synthetic F(Lba/k;)V"
+        "public static synthetic D(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroidx/swiperefreshlayout/widget/SwipeRefreshLayout;Landroid/view/View;)Z",
+        "public static synthetic E(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;I)V",
+        "public static synthetic F(Lba/k;)V",
+        "public static synthetic G(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/animation/ValueAnimator;)V",
+        "public static synthetic H(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/view/ViewStub;Landroid/view/View;)V",
+        "public static synthetic I(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic J(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Lcom/xiaomi/market/common/component/miniprogram/RecentMiniProgramContainerViewV2;Lcom/xiaomi/market/common/component/miniprogram/RecentMiniProgramCardWithPlatformComponent;)V",
+        "public static synthetic K(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic L(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/animation/ValueAnimator;)V",
+        "public static synthetic O(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic P(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Landroid/view/ViewStub;Landroid/view/View;)V",
+        "public static synthetic Q(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Lcom/xiaomi/market/customappbarlayout/AppBarLayout;I)V",
+        "public static synthetic R(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;Ljava/util/List;)V",
+        "public static synthetic S(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;)V",
+        "public static synthetic T(Lcom/xiaomi/market/business_ui/main/home/NativeHomePagePagerFragment;FLandroid/animation/ValueAnimator;)V"
       ]
     },
     {
       "class": "com.xiaomi.market.business_ui.main.home.HomeFeatureTabFragment",
       "identical_smali": false,
-      "added_methods": [],
-      "removed_methods": []
+      "added_methods": [
+        "public static synthetic E(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;Ljava/util/List;)V",
+        "public static synthetic F(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;)V",
+        "public static synthetic G(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;Ljava/lang/String;ILandroid/graphics/drawable/Drawable;Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment$HomeFloatResponse;Ljava/lang/String;)V",
+        "public static synthetic H(Lcom/xiaomi/market/common/component/base/BaseComponentBinderAdapter;)V",
+        "public static synthetic I(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;Lorg/json/JSONObject;)V"
+      ],
+      "removed_methods": [
+        "public static synthetic F(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;Ljava/util/List;)V",
+        "public static synthetic G(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;)V",
+        "public static synthetic H(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;Ljava/lang/String;ILandroid/graphics/drawable/Drawable;Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment$HomeFloatResponse;Ljava/lang/String;)V",
+        "public static synthetic I(Lcom/xiaomi/market/common/component/base/BaseComponentBinderAdapter;)V",
+        "public static synthetic J(Lcom/xiaomi/market/business_ui/main/home/HomeFeatureTabFragment;Lorg/json/JSONObject;)V"
+      ]
     },
     {
       "class": "com.xiaomi.market.widget.MainSearchContainer",
@@ -235,14 +325,69 @@
     {
       "class": "com.xiaomi.market.ui.DoubleTabProxyActivityWrapper",
       "identical_smali": false,
-      "added_methods": [],
-      "removed_methods": []
+      "added_methods": [
+        "private addFragmentTabsLegacy(I)V",
+        "private addFragmentTabsMiux4(I)V",
+        "private clearShortPlayReturnTargetOnTabChange(I)V",
+        "private getBottomTabCurrentFragment()Landroidx/fragment/app/Fragment;",
+        "private getBottomTabSelectedIndex()I",
+        "private initBottomTabIntervene()V",
+        "private releaseBottomTab()V",
+        "private setupLegacyTab()V",
+        "private setupMiux4Tab()V",
+        "private showBottomTab(II)V",
+        "private showSeriesMembershipOnBack()Z",
+        "private trackBottomTabExposeEvent()V",
+        "private tryAddBottomTabPreload()V",
+        "public getTabViewMiux4()Lcom/xiaomi/market/widget/BottomTabLayoutMiux4;",
+        "public isMiux4Style()Z",
+        "public isSeriesMembershipTabSelected()Z",
+        "public static synthetic a(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;I)V",
+        "public static synthetic b(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic c(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;I)V",
+        "public static synthetic e(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic f(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Z",
+        "public static synthetic g()V",
+        "public static synthetic h(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic i(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lkotlin/Unit;",
+        "public static synthetic j(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic k(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;ZLandroid/view/View;Landroidx/core/view/WindowInsetsCompat;)Landroidx/core/view/WindowInsetsCompat;",
+        "public updateBottomTabGradientBackground(Z)V",
+        "static bridge synthetic l(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lcom/xiaomi/market/business_ui/main/shortplay/ShortplayDrawerFragment;",
+        "static bridge synthetic m(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Landroidx/drawerlayout/widget/DrawerLayout;",
+        "static bridge synthetic n(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Ljava/util/List;",
+        "static bridge synthetic o(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "static bridge synthetic p(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;Z)V",
+        "static synthetic access$400(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lcom/xiaomi/market/ui/proxy/ProxyActivity;",
+        "static synthetic access$500(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lcom/xiaomi/market/ui/proxy/ProxyActivity;",
+        "static synthetic access$600(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lcom/xiaomi/market/ui/proxy/ProxyActivity;"
+      ],
+      "removed_methods": [
+        "public static synthetic a(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic b(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;I)V",
+        "public static synthetic c(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic e(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Z",
+        "public static synthetic f()V",
+        "public static synthetic g(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic h(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lkotlin/Unit;",
+        "public static synthetic i(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "public static synthetic j(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;ZLandroid/view/View;Landroidx/core/view/WindowInsetsCompat;)Landroidx/core/view/WindowInsetsCompat;",
+        "static bridge synthetic k(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Lcom/xiaomi/market/business_ui/main/shortplay/ShortplayDrawerFragment;",
+        "static bridge synthetic l(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Landroidx/drawerlayout/widget/DrawerLayout;",
+        "static bridge synthetic m(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)Ljava/util/List;",
+        "static bridge synthetic n(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;)V",
+        "static bridge synthetic o(Lcom/xiaomi/market/ui/DoubleTabProxyActivityWrapper;Z)V"
+      ]
     },
     {
       "class": "com.xiaomi.market.ui.entrance.EntranceView",
       "identical_smali": false,
-      "added_methods": [],
-      "removed_methods": []
+      "added_methods": [
+        "private static final bindView$lambda$4(Landroid/content/Context;Lcom/xiaomi/market/ui/entrance/EntranceView;Ljava/lang/String;Landroid/view/View;)V"
+      ],
+      "removed_methods": [
+        "private static final bindView$lambda$1(Landroid/content/Context;Lcom/xiaomi/market/ui/entrance/EntranceView;Ljava/lang/String;Landroid/view/View;)V"
+      ]
     },
     {
       "class": "com.xiaomi.market.util.EntranceManager",
@@ -269,5 +414,9 @@
       "removed_methods": []
     }
   ],
-  "scope": "static evidence; not runtime verification"
+  "failed_optional": [],
+  "additional_switches": {
+    "pref_key_personalized_recommend": false
+  },
+  "scope": "static evidence only; registration here does not enable a runtime policy"
 }

@@ -1,14 +1,15 @@
-# Archive non-APK deliverables without deletion; -Apply confirms the displayed move plan.
+# Archive old APKs and their deliverables without deletion; -Apply confirms the displayed plan.
 param([switch]$Apply)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+. (Join-Path $PSScriptRoot 'release_lock.ps1')
+Invoke-StoreCleanReleaseLock -Root $root -Action {
 $release = Join-Path $root 'release'
 $archive = Join-Path $root 'analysis\release_artifacts'
 [xml]$manifest = Get-Content -LiteralPath (Join-Path $root 'module\AndroidManifest.xml') -Raw -Encoding UTF8
 $version = $manifest.DocumentElement.GetAttribute('versionName', 'http://schemas.android.com/apk/res/android')
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid module version' }
 $keep = Join-Path $release ('storeclean-' + $version + '.apk')
-$keepHash = (Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash
 foreach ($directory in @($release, (Join-Path $root 'analysis'), $archive)) {
     if (Test-Path -LiteralPath $directory) {
         if ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -16,10 +17,16 @@ foreach ($directory in @($release, (Join-Path $root 'analysis'), $archive)) {
         }
     }
 }
+$current = Get-Item -LiteralPath $keep -Force
+if ($current.PSIsContainer -or ($current.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "Current APK must be a regular file: $keep"
+}
+$keepHash = (Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash
 $plan = @()
-foreach ($item in Get-ChildItem -LiteralPath $release -File) {
+foreach ($item in Get-ChildItem -LiteralPath $release -Force) {
     if ($item.FullName -eq $keep) { continue }
-    if ($item.Name -notmatch '^storeclean-\d+\.\d+\.\d+(\.patch|-source\.zip|-verification\.json|\.apk\.idsig)$') {
+    if ($item.PSIsContainer) { throw "Unexpected directory; not moved: $($item.FullName)" }
+    if ($item.Name -notmatch '^storeclean-\d+\.\d+\.\d+(\.apk|\.patch|-source\.zip|-verification\.json|\.apk\.idsig)$') {
         throw "Unexpected file; not moved: $($item.FullName)"
     }
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse point file' }
@@ -36,7 +43,7 @@ foreach ($item in Get-ChildItem -LiteralPath $release -File) {
 }
 if (-not $Apply) {
     Write-Output 'DRY RUN: no file moved'
-    exit 0
+    return
 }
 New-Item -ItemType Directory -Path $archive -Force | Out-Null
 foreach ($entry in $plan) {
@@ -49,3 +56,4 @@ if ((Get-FileHash -LiteralPath $keep -Algorithm SHA256).Hash -ne $keepHash) { th
 $remaining = @(Get-ChildItem -LiteralPath $release -Force)
 if ($remaining.Count -ne 1 -or $remaining[0].FullName -ne $keep) { throw 'Unexpected release contents remain' }
 Write-Output "PASS: archived $($plan.Count) files; release contains only latest APK; hashes unchanged"
+}

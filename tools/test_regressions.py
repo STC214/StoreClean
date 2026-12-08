@@ -1,22 +1,160 @@
 """Offline regression checks for artifact integrity and non-destructive tool behavior."""
 
 import hashlib
+import io
 import json
+import struct
 import tempfile
 import unittest
 import shutil
 import subprocess
+import zlib
 from pathlib import Path
+from contextlib import redirect_stderr
 from unittest.mock import patch
 
 import build_module
 import inspect_apks
 import check_device
 import analyze_update
+import collect_evidence
 import review_project
+import rollback_module
+import verify_analysis
+from file_transactions import TransactionBusy, TransactionRecoveryRequired, replace_set, transaction_lock
+from png_capture import SIGNATURE, inspect_png
 
 
 class BuildTests(unittest.TestCase):
+    def test_lock_removal_failure_keeps_success_or_original_error(self):
+        for fail_operation in (False, True):
+            with self.subTest(fail_operation=fail_operation), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                marker = root / ".storeclean-delivery.lock"
+                source, destination = root / "new", root / "old"
+                source.write_bytes(b"new")
+                destination.write_bytes(b"old")
+                unlink = Path.unlink
+                def deny_marker(path, *args, **kwargs):
+                    if path == marker:
+                        raise PermissionError("fixture cannot unlink marker")
+                    return unlink(path, *args, **kwargs)
+                with patch.object(Path, "unlink", deny_marker), redirect_stderr(io.StringIO()) as stderr:
+                    if fail_operation:
+                        with self.assertRaisesRegex(RuntimeError, "original failure"), transaction_lock(marker):
+                            raise RuntimeError("original failure")
+                    else:
+                        replace_set(root, [(source, destination)])
+                status = "failed" if fail_operation else "completed"
+                self.assertIn(f"status={status}", marker.read_text())
+                self.assertIn(f"Transaction {status}", stderr.getvalue())
+                self.assertEqual(destination.read_bytes(), b"old" if fail_operation else b"new")
+                with self.assertRaises(TransactionBusy), transaction_lock(marker):
+                    self.fail("lock must still prevent a later writer")
+
+    def test_backup_cleanup_failure_does_not_report_commit_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, destination = root / "new", root / "old"
+            source.write_bytes(b"new")
+            destination.write_bytes(b"old")
+            with patch("file_transactions.shutil.rmtree", side_effect=PermissionError("cleanup locked")):
+                replace_set(root, [(source, destination)])
+            self.assertEqual(destination.read_bytes(), b"new")
+            self.assertFalse((root / ".storeclean-delivery.lock").exists())
+    def test_competing_publish_and_refresh_share_exclusive_lock(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            release = root / "release"
+            with transaction_lock(build_module.release_lock(release)), patch.object(build_module, "ROOT", root):
+                with self.assertRaises(TransactionBusy):
+                    build_module.promote_release(root / "unread-staging", release)
+                with self.assertRaises(TransactionBusy):
+                    build_module.refresh_sources()
+            self.assertFalse(build_module.release_lock(release).exists())
+
+    def test_restore_failure_keeps_recovery_marker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            workspace, release = root / "stage", root / "release"
+            workspace.mkdir()
+            release.mkdir()
+            plan = [(workspace / name, release / name) for name in ("first", "second")]
+            for source, destination in plan:
+                source.write_bytes(b"new")
+                destination.write_bytes(b"old")
+            real = Path.replace
+            def fail(source, destination):
+                if source == workspace / "second" or (source.parent.name.startswith("delivery-backup-")
+                                                      and source.name.isdecimal()):
+                    raise PermissionError("injected commit or recovery failure")
+                return real(source, destination)
+            with patch.object(Path, "replace", fail), self.assertRaises(TransactionRecoveryRequired):
+                replace_set(workspace, plan)
+            self.assertTrue((release / ".storeclean-delivery.lock").is_file())
+            self.assertEqual(next(workspace.glob("delivery-backup-*/0")).read_bytes(), b"old")
+            with self.assertRaises(TransactionBusy):
+                replace_set(workspace, plan[1:])
+
+    def test_commit_failure_restores_all_replaced_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            staged, release = root / "staging", root / "release"
+            staged.mkdir()
+            release.mkdir()
+            replacements = []
+            for name in ("patch", "new-only", "apk", "verification"):
+                source = staged / name
+                destination = release / name
+                source.write_bytes(b"new")
+                if name != "new-only":
+                    destination.write_bytes(b"old")
+                replacements.append((source, destination))
+            real_replace = Path.replace
+            def fail_at_final(source, destination):
+                if source == staged / "verification":
+                    raise PermissionError("injected final replacement failure")
+                return real_replace(source, destination)
+            with patch.object(Path, "replace", fail_at_final), self.assertRaises(PermissionError):
+                replace_set(staged, replacements)
+            self.assertEqual({item.name: item.read_bytes() for item in release.iterdir()},
+                             {"patch": b"old", "apk": b"old", "verification": b"old"})
+
+    def test_refresh_failure_before_commit_does_not_overwrite_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            release = root / "release"
+            artifacts = root / "analysis/release_artifacts"
+            work = root / "build"
+            for path in (release, artifacts, work):
+                path.mkdir(parents=True)
+            stem = "storeclean-" + build_module.VERSION
+            apk = release / (stem + ".apk")
+            with build_module.zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("sample", "valid zip")
+            patch_path = artifacts / (stem + ".patch")
+            source_zip = artifacts / (stem + "-source.zip")
+            verification = artifacts / (stem + "-verification.json")
+            patch_path.write_bytes(b"old patch")
+            source_zip.write_bytes(b"old sources")
+            record = {"version": build_module.VERSION, "version_code": build_module.VERSION_CODE,
+                      "compilation_inputs": build_module.compilation_inputs(), "apk": str(apk),
+                      "apk_sha256": build_module.sha256(apk)}
+            for key, path in (("patch", patch_path), ("source_zip", source_zip)):
+                record[key], record[key + "_sha256"] = str(path), build_module.sha256(path)
+            verification.write_text(json.dumps(record), encoding="utf-8")
+            before = {file.name: file.read_bytes() for file in artifacts.iterdir()}
+            def stage_patch(path):
+                path.write_bytes(b"staged patch")
+                return []
+            with patch.object(build_module, "ROOT", root), patch.object(build_module, "ARTIFACTS", artifacts), \
+                 patch.object(build_module, "create_work_directory", return_value=work), \
+                 patch.object(build_module, "write_patch", side_effect=stage_patch), \
+                 patch.object(build_module, "run", side_effect=RuntimeError("git apply rejected")), \
+                 self.assertRaises(RuntimeError):
+                build_module.refresh_sources()
+            self.assertEqual({file.name: file.read_bytes() for file in artifacts.iterdir()}, before)
+
     def test_failed_staging_preserves_existing_release(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -74,6 +212,124 @@ class BuildTests(unittest.TestCase):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_failed_optional_class_is_never_compared_using_stale_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            analysis = root / "analysis"
+            baseline = analysis / "old"
+            sample = analysis / "candidate"
+            baseline.mkdir(parents=True)
+            sample.mkdir()
+            apk = root / "fixture.apk"
+            with build_module.zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("fixture", "mock APK")
+            (sample / "input.apk").write_bytes(apk.read_bytes())
+            (baseline / "X.smali").write_text(".method public before()V")
+            (sample / "X.smali").write_text(".method public stale()V")
+            (analysis / "inventory.json").write_text(json.dumps(
+                [{"analysis_directory": "analysis/old", "sha256": "legacy"}]))
+            def collect(command, destination, *_):
+                if destination.name == "X.smali":
+                    raise RuntimeError("optional capture failed")
+                destination.write_text("unused fixture")
+            with patch.object(analyze_update, "ROOT", root), patch.object(analyze_update, "CLASSES", ["pkg.X"]), \
+                 patch.object(analyze_update, "capture_cached", side_effect=collect), \
+                 patch.object(analyze_update, "schema", return_value=[]), \
+                 patch.object(analyze_update, "identity", return_value=("4.999.1", 40009999)):
+                analyze_update.analyze_locked(check_device.argparse.Namespace(apk=apk, directory=sample))
+            report = json.loads((analysis / "update_comparison.json").read_text())
+            self.assertEqual(report["classes"], [])
+            self.assertTrue(report["failed_optional"])
+            self.assertIn("stale()", (sample / "X.smali").read_text())
+
+    def test_analysis_signature_failure_preserves_previous_report_set(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            analysis = root / "analysis"
+            analysis.mkdir()
+            names = ("comparison.json", "verification.json", "verification_commands.json")
+            for name in names:
+                (analysis / name).write_text(f"old {name}")
+            (analysis / "inventory.json").write_text(json.dumps(
+                [{"analysis_directory": "analysis/sample", "copy": "fixture.apk"}]))
+            with patch.object(verify_analysis, "ROOT", root), \
+                 patch.object(verify_analysis, "build_reports", return_value=({}, {})), \
+                 patch.object(verify_analysis, "identity", return_value=("4.999.1", 40009999)), \
+                 patch.object(verify_analysis, "attest_evidence", return_value={}), \
+                 patch.object(verify_analysis, "run", side_effect=RuntimeError("signature failed")), \
+                 self.assertRaisesRegex(RuntimeError, "signature failed"):
+                verify_analysis.main()
+            self.assertEqual([(analysis / name).read_text() for name in names], [f"old {name}" for name in names])
+
+    def test_legacy_evidence_requires_successful_capture_from_correct_apk(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "analysis/legacy"
+            directory.mkdir(parents=True)
+            artifact = directory / "SettingsUtils.smali"
+            artifact.write_bytes(b"genuine method and body")
+            entry = {"analysis_directory": "analysis/legacy", "copy": "analysis/legacy/input.apk", "sha256": "vendor-sha"}
+            receipt = directory / "evidence_commands.json"
+            relative = "analysis/legacy/SettingsUtils.smali"
+            record = {"stdout_path": relative, "command": collect_evidence.capture_command(
+                          artifact.name, directory, root / entry["copy"]),
+                      "exit_code": 0, "sample_sha256": "vendor-sha", "stdout_sha256": build_module.sha256(artifact)}
+            receipt.write_text(json.dumps([record]), encoding="utf-8")
+            names = [artifact.name]
+            self.assertEqual(collect_evidence.attest_evidence(root, entry, names), {relative: record["stdout_sha256"]})
+            for updates in ({"stdout_sha256": None}, {"exit_code": 1}, {"sample_sha256": "other"},
+                            {"command": ["dex", "wrong.apk"]}):
+                receipt.write_text(json.dumps([{**record, **updates}]))
+                with self.assertRaisesRegex(ValueError, "changed successful evidence"):
+                    collect_evidence.attest_evidence(root, entry, names)
+            receipt.write_text(json.dumps([record]))
+            artifact.write_bytes(b".method public static name()Z")
+            with self.assertRaisesRegex(ValueError, "changed successful evidence"):
+                collect_evidence.attest_evidence(root, entry, names)
+
+    def test_published_reports_reject_tampering_and_mixed_generation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            analysis = root / "analysis"
+            analysis.mkdir()
+            inventory = b"[]"
+            (analysis / "inventory.json").write_bytes(inventory)
+            generation = {"generation": "g1", "inventory_sha256": hashlib.sha256(inventory).hexdigest()}
+            with patch.object(verify_analysis, "ROOT", root):
+                verify_analysis.publish_reports({"versions": []}, {"checks": []}, {}, generation)
+            self.assertEqual(build_module.verified_inventory(root)[0]["generation"], "g1")
+            (analysis / "verification.json").write_text(json.dumps({**generation, "tampered": True}))
+            with self.assertRaisesRegex(ValueError, "changed after verification"):
+                build_module.verified_inventory(root)
+            (analysis / "verification.json").write_text(json.dumps({**generation, "generation": "g2"}))
+            with self.assertRaisesRegex(ValueError, "stale or mixed"):
+                build_module.verified_inventory(root)
+
+    def test_evidence_cache_requires_success_sample_and_matching_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / "signature.txt"
+            log = root / "evidence_commands.json"
+            records = []
+            command = ["fixture"]
+            fail = subprocess.CompletedProcess(command, 1, b"partial", b"error")
+            ok = subprocess.CompletedProcess(command, 0, b"verified", b"")
+            with patch.object(inspect_apks, "ROOT", root), patch.object(
+                    inspect_apks.subprocess, "run", side_effect=(fail, ok, ok, ok)) as probe:
+                with self.assertRaises(RuntimeError):
+                    inspect_apks.capture_cached(command, destination, log, records, "sample-1")
+                self.assertFalse(destination.exists())
+                self.assertFalse(log.exists())
+                first = inspect_apks.capture_cached(command, destination, log, records, "sample-1")
+                self.assertEqual(inspect_apks.capture_cached(command, destination, log, records, "sample-1"), first)
+                self.assertEqual(probe.call_count, 2)
+                destination.write_bytes(b"modified")
+                inspect_apks.capture_cached(command, destination, log, records, "sample-1")
+                inspect_apks.capture_cached(command, destination, log, records, "sample-2")
+                self.assertEqual(probe.call_count, 4)
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0]["sample_sha256"], "sample-2")
+
     def test_preference_owner_is_discovered_not_assumed_unobfuscated(self):
         source = "invoke-virtual {p0, v0}, Landroidx/preference/g;->findPreference(Ljava/lang/CharSequence;)Landroidx/preference/Preference;"
         self.assertEqual(review_project.preference_lookup_owner(source), "androidx.preference.g")
@@ -114,6 +370,161 @@ class InventoryTests(unittest.TestCase):
 
 
 class DeviceTests(unittest.TestCase):
+    def test_expectations_rejected_outside_settings_before_adb(self):
+        for stage in ("before", "upgrade", "after"):
+            for flag, value in (("--expect-switch", "Orchard=off,disabled"), ("--expect-text", "Orchard")):
+                with self.subTest(stage=stage, flag=flag), patch(
+                        "sys.argv", ["check_device.py", "--serial", "FIXTURE", "--stage", stage, flag, value]), \
+                     patch.object(check_device.subprocess, "run") as adb, redirect_stderr(io.StringIO()), \
+                     self.assertRaises(SystemExit) as result:
+                    check_device.main()
+                self.assertEqual(result.exception.code, 2)
+                adb.assert_not_called()
+
+    def test_screenshot_validates_chunks_crc_and_decompressed_pixels(self):
+        def chunk(name, payload):
+            return struct.pack(">I", len(payload)) + name + payload + struct.pack(">I", zlib.crc32(name + payload))
+        header = chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+        end = chunk(b"IEND", b"")
+        encoded = zlib.compress(b"\x00\x00\x00\x00\xff")
+        valid = SIGNATURE + header + chunk(b"IDAT", encoded[:3]) + chunk(b"IDAT", encoded[3:]) + end
+        self.assertEqual(inspect_png(valid), {"width": 1, "height": 1})
+        for payload in (SIGNATURE, valid[:-1], valid + b"extra", valid[:-1] + bytes([valid[-1] ^ 1]),
+                        SIGNATURE + header + chunk(b"IDAT", zlib.compress(b"short")) + end,
+                        SIGNATURE + header + chunk(b"IDAT", zlib.compress(b"\x05\x00\x00\x00\xff")) + end,
+                        SIGNATURE + header + chunk(b"IDAT", zlib.compress(b"oversized pixels")) + end):
+            with self.subTest(png=payload), self.assertRaises(ValueError):
+                inspect_png(payload)
+
+    def test_window_timeout_preserves_failure_and_partial_evidence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "fixture.apk").write_bytes(b"fixture")
+            args = check_device.argparse.Namespace(apk="fixture.apk", stage="settings", serial="fixture")
+            timed_out = subprocess.TimeoutExpired("dumpsys window", check_device.ADB_TIMEOUT)
+            with patch.object(check_device, "ROOT", root), patch.object(check_device, "parse_arguments", return_value=args), \
+                 patch.object(check_device.time, "sleep"), patch.object(check_device.subprocess, "run", side_effect=(
+                     subprocess.CompletedProcess([], 0, b"Status: ok", b""), timed_out)), \
+                 self.assertRaises(subprocess.TimeoutExpired):
+                check_device.main()
+            report = json.loads(next(root.glob("analysis/device_checks/*/settings-commands.json")).read_text())
+            self.assertFalse(report["ui"]["verified"])
+            self.assertEqual(report["commands"][1]["status"], "timed_out")
+
+    def test_install_validates_hash_package_version_and_signature(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            apk = root / "fixture.apk"
+            apk.write_bytes(b"fixture")
+            digest = hashlib.sha256(b"fixture").hexdigest()
+            session = root / "device-session"
+            session.mkdir()
+            verify = apk.with_name("fixture-verification.json")
+            record = {"apk": str(apk), "apk_sha256": digest, "version": "1.2.3", "version_code": 12}
+            packaging = b"package: name='io.github.storeclean' versionCode='12' versionName='1.2.3'\n"
+            certificate = f"Signer #1 certificate SHA-256 digest: {build_module.SIGNING_CERT_SHA256}\n".encode()
+            process = lambda stdout: subprocess.CompletedProcess([], 0, stdout, b"")
+            with patch.object(check_device, "ROOT", root), patch.object(check_device.subprocess, "run") as proc:
+                for expected in (False, True):
+                    if expected:
+                        verify.write_text(json.dumps({**record, "apk_sha256": "wrong"}))
+                    with self.assertRaisesRegex(ValueError, "verification record"):
+                        check_device.prepare_install(apk, digest, session, [])
+                proc.assert_not_called()
+                verify.write_text(json.dumps(record))
+                proc.side_effect = [process(packaging.replace(b"io.github.storeclean", b"com.example.other"))]
+                with self.assertRaisesRegex(ValueError, "package or version"):
+                    check_device.prepare_install(apk, digest, session, [])
+                proc.side_effect = [process(packaging), process(certificate.replace(b"7afe", b"abcd"))]
+                with self.assertRaisesRegex(ValueError, "expected StoreClean certificate"):
+                    check_device.prepare_install(apk, digest, session, [])
+                proc.side_effect = [process(packaging), process(certificate)]
+                evidence = []
+                candidate = check_device.prepare_install(apk, digest, session, evidence)
+                self.assertNotEqual(candidate, apk)
+                self.assertEqual(candidate.read_bytes(), apk.read_bytes())
+                self.assertEqual([item["exit_code"] for item in evidence], [0, 0])
+
+    def test_wrong_install_input_never_invokes_adb(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "foreign.apk").write_bytes(b"unverified")
+            args = check_device.argparse.Namespace(apk="foreign.apk", stage="upgrade", serial="fixture")
+            with patch.object(check_device, "ROOT", root), patch.object(check_device, "parse_arguments", return_value=args), \
+                 patch.object(check_device.subprocess, "run") as process, self.assertRaises(ValueError):
+                check_device.main()
+            process.assert_not_called()
+            report = json.loads(next(root.glob("analysis/device_checks/*/upgrade-commands.json")).read_text())
+            self.assertFalse(report["completed"])
+            self.assertIn("verification record", report["failure"])
+
+    def test_switch_expectation_requires_same_row_and_exact_state(self):
+        body = ('<node package="com.xiaomi.market"><node package="com.xiaomi.market" resource-id="android:id/title" text="Orchard"/>'
+                '<node package="com.xiaomi.market" resource-id="android:id/checkbox" checked="false" enabled="false"/></node>')
+        xml = f"<hierarchy>{body}</hierarchy>"
+        expected = [check_device.switch_expectation("Orchard=off,disabled")]
+        self.assertEqual(check_device.check_switch_rows(xml, expected),
+                         [{"label": "Orchard", "checked": False, "enabled": False}])
+        with self.assertRaisesRegex(ValueError, "Unexpected switch state"):
+            check_device.check_switch_rows(xml.replace('enabled="false"', 'enabled="true"'), expected)
+        with self.assertRaisesRegex(ValueError, "Missing or ambiguous"):
+            check_device.check_switch_rows(xml.replace('resource-id="android:id/title"', ""), expected)
+        with self.assertRaisesRegex(ValueError, "Missing or ambiguous"):
+            check_device.check_switch_rows(f"<hierarchy>{body}{body}</hierarchy>", expected)
+        sibling = ('<hierarchy><node package="com.xiaomi.market" class="androidx.recyclerview.widget.RecyclerView">'
+                   '<node package="com.xiaomi.market"><node package="com.xiaomi.market" resource-id="android:id/title" text="Orchard"/></node>'
+                   '<node package="com.xiaomi.market"><node package="com.xiaomi.market" resource-id="android:id/checkbox" checked="false" enabled="false"/></node>'
+                   '</node></hierarchy>')
+        with self.assertRaisesRegex(ValueError, "Missing or ambiguous"):
+            check_device.check_switch_rows(sibling, expected)
+
+    def test_settings_foreground_and_viewport_are_independent(self):
+        correct = f"mCurrentFocus=Window{{x u0 {check_device.MARKET}/{check_device.SETTINGS}}}"
+        self.assertTrue(check_device.settings_focused(correct))
+        self.assertFalse(check_device.settings_focused("mCurrentFocus=NotificationShade"))
+        self.assertFalse(check_device.settings_focused(correct.replace("Activity}", "ActivityAlias}")))
+        self.assertFalse(check_device.settings_focused(correct.replace("mCurrentFocus", "mFocusedApp")))
+        xml = '<hierarchy><node package="com.xiaomi.market" checkable="true" text="Orchard"/></hierarchy>'
+        self.assertEqual(check_device.check_settings_nodes(xml, ["Orchard"]), 1)
+        with self.assertRaisesRegex(ValueError, "Expected settings text missing"):
+            check_device.check_settings_nodes(xml, ["Video"])
+        with self.assertRaisesRegex(ValueError, "No app-store switch controls"):
+            check_device.check_settings_nodes(xml.replace("com.xiaomi.market", "com.example.other"), [])
+
+    def test_capture_on_wrong_foreground_is_recorded_as_failed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            apk = root / "fixture.apk"
+            apk.write_bytes(b"fixture")
+            with patch.object(check_device, "ROOT", root), patch.object(check_device, "parse_arguments",
+                    return_value=check_device.argparse.Namespace(apk=apk.name, stage="settings", serial="fixture",
+                                                                expect_text=[])), patch.object(check_device.time, "sleep"), \
+                 patch.object(check_device.subprocess, "run", side_effect=(
+                         subprocess.CompletedProcess([], 0, b"Status: ok\n", b""),
+                         subprocess.CompletedProcess([], 0, b"mCurrentFocus=NotificationShade\n", b""),
+                 )) as adb, self.assertRaisesRegex(RuntimeError, "not foreground"):
+                check_device.main()
+            self.assertEqual(adb.call_count, 2)
+            record = json.loads(next(root.glob("analysis/device_checks/*/settings-commands.json")).read_text())
+            self.assertFalse(record["completed"])
+            self.assertFalse(record["ui"]["verified"])
+
+    def test_partial_rollback_is_persisted_if_force_stop_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(rollback_module, "ROOT", root), patch(
+                 "sys.argv", ["rollback_module.py", "--serial", "FIXTURE", "--apply"]), \
+                 patch.object(rollback_module.subprocess, "run", side_effect=(
+                     subprocess.CompletedProcess([], 0, "Success\n", ""),
+                     subprocess.CompletedProcess([], 1, "", "fixture disconnected"),
+                 )), self.assertRaises(RuntimeError):
+                rollback_module.main()
+            record = json.loads(next(root.glob("analysis/device_checks/*/rollback-device-verification.json")).read_text())
+            self.assertTrue(record["module_uninstalled"])
+            self.assertFalse(record["store_stopped"])
+            self.assertFalse(record["completed"])
+            self.assertEqual([step["status"] for step in record["commands"]], ["succeeded", "failed"])
+
     def test_default_apk_is_current_manifest_version(self):
         args = check_device.parse_arguments(["--serial", "fixture", "--stage", "after"])
         self.assertEqual(args.apk, f"release/storeclean-{build_module.VERSION}.apk")
@@ -141,6 +552,51 @@ class DeviceTests(unittest.TestCase):
 
 class CleanupTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("powershell.exe"), "Windows PowerShell required")
+    def test_both_powershell_writers_refuse_python_release_lock(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            release = root / "release"
+            for path in (release, root / "module", root / "tools"):
+                path.mkdir()
+            old = release / "storeclean-1.1.6.apk"
+            old.write_bytes(b"fixture")
+            for name in ("release_lock.ps1", "clean_release.ps1", "organize_release.ps1"):
+                shutil.copyfile(Path(__file__).with_name(name), root / "tools" / name)
+            marker = build_module.release_lock(release)
+            with transaction_lock(marker):
+                for name in ("organize_release.ps1", "clean_release.ps1"):
+                    result = subprocess.run(["powershell.exe", "-NoProfile", "-File", str(root / "tools" / name), "-Apply"],
+                                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Release transaction already active", result.stderr)
+                    self.assertTrue(old.is_file())
+                    self.assertTrue(marker.is_file())
+            self.assertFalse(marker.exists())
+
+    @unittest.skipUnless(shutil.which("powershell.exe"), "Windows PowerShell required")
+    def test_archive_preview_accepts_old_apks_and_keeps_current(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for directory in ("tools", "module", "release"):
+                (root / directory).mkdir()
+            script = root / "tools/organize_release.ps1"
+            shutil.copyfile(Path(__file__).with_name(script.name), script)
+            shutil.copyfile(Path(__file__).with_name("release_lock.ps1"), script.with_name("release_lock.ps1"))
+            (root / "module/AndroidManifest.xml").write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionName="1.2.0"/>')
+            latest = root / "release/storeclean-1.2.0.apk"
+            old = root / "release/storeclean-1.1.0.apk"
+            latest.write_bytes(b"latest")
+            old.write_bytes(b"old")
+            result = subprocess.run(["powershell.exe", "-NoProfile", "-File", str(script)],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"Move: {old}", result.stdout)
+            self.assertNotIn(f"Move: {latest}", result.stdout)
+            self.assertIn("DRY RUN: no file moved", result.stdout)
+            self.assertTrue(old.is_file() and latest.is_file())
+
+    @unittest.skipUnless(shutil.which("powershell.exe"), "Windows PowerShell required")
     def test_numeric_order_sidecar_paths_and_dry_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -149,6 +605,7 @@ class CleanupTests(unittest.TestCase):
             release.mkdir()
             script = root / "tools/clean_release.ps1"
             shutil.copyfile(Path(__file__).with_name("clean_release.ps1"), script)
+            shutil.copyfile(Path(__file__).with_name("release_lock.ps1"), script.with_name("release_lock.ps1"))
             for version in ("1.9.0", "1.10.0"):
                 (release / f"storeclean-{version}.apk").write_bytes(b"fixture")
                 (release / f"storeclean-{version}.apk.idsig").write_bytes(b"sidecar")

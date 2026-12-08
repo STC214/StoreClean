@@ -1,8 +1,8 @@
 {
-  "command": "python -X utf8 tools/compare_apks.py",
   "checks": [
     {
       "version": "4.126.10",
+      "profile": "legacy",
       "original_and_copy_hash": "PASS",
       "settings_count": 16,
       "getters_present": 15,
@@ -10,6 +10,7 @@
     },
     {
       "version": "4.126.s.1",
+      "profile": "legacy",
       "original_and_copy_hash": "PASS",
       "settings_count": 16,
       "getters_present": 15,
@@ -17,6 +18,7 @@
     },
     {
       "version": "4.126.s.2",
+      "profile": "legacy",
       "original_and_copy_hash": "PASS",
       "settings_count": 16,
       "getters_present": 15,
@@ -24,12 +26,24 @@
     },
     {
       "version": "4.127.11",
+      "profile": "legacy",
       "original_and_copy_hash": "PASS",
       "settings_count": 16,
       "getters_present": 15,
       "security_check_excluded": "PASS"
+    },
+    {
+      "version": "4.131.10",
+      "profile": "snapshot",
+      "original_and_copy_hash": "PASS",
+      "settings_count": 17,
+      "getters_present": 12,
+      "security_check_excluded": "PASS"
     }
   ],
   "schemas_equal": true,
-  "scope": "static analysis only; device runtime not tested"
+  "schema_equality_scope": "legacy only",
+  "scope": "static analysis only; device runtime not tested",
+  "generation": "52eba86d80f54602a9b3bcbdf4bba21d",
+  "inventory_sha256": "ad7eb961edff18a1001d404e0671f86fbdd77a022002ad4968142fbc8ae5062f"
 }

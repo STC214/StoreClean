@@ -4,7 +4,7 @@ StoreClean 是一个面向 Android 应用商店的 LSPosed 模块。项目目标
 
 **旧版兼容记录**：4.126.10、4.126.s.1、4.126.s.2、4.127.11 使用原有策略，屏蔽左侧水果活动入口、固定 15 个功能设置开关，安全检测保持原逻辑。2026-10-15，1.1.0 已在 4.127.11 上确认入口消失、开关正常；见 [`analysis/COMPATIBILITY_1.1.0.md`](analysis/COMPATIBILITY_1.1.0.md)。历史审查范围见 [`analysis/REVIEW_2026-10-15.md`](analysis/REVIEW_2026-10-15.md)。
 
-**StoreClean 1.1.7**：4.131.10 保留 13 项关闭锁定，并在「功能设置」和「个性化服务」页只读显示原本隐藏的已声明开关。显示钩子注册失败不再撤销既有锁定，重复键和非开关控件不参与显示。未登记 4.x 仍按设置键逐项适配。见 [模块说明](module/README.md)。
+**StoreClean 1.1.8**：4.131.10 保留 13 项关闭锁定。隐藏项只读显示按控件实例和页面管理，离开页面时恢复原生显示状态；同名非开关控件不受布尔持久化拦截。未登记 4.x 仍按设置键逐项适配。见 [模块说明](module/README.md)。
 
 ## 项目结构
 
@@ -30,7 +30,7 @@ StoreClean 是一个面向 Android 应用商店的 LSPosed 模块。项目目标
 python -X utf8 tools/verify_analysis.py
 ```
 
-该命令复核分析脚本、APK 副本哈希、签名及已采集类的一致性，并更新 `analysis/verification_commands.json`。详细命令与结果保存在 `analysis/` 下的 JSON 记录中。
+该命令复核分析脚本、APK 副本哈希、签名和各已登记版本的必要证据，并更新 `analysis/verification_commands.json`。旧缓存缺少采集哈希、证据被改或项目搬家导致命令路径变化时，先运行 `python -X utf8 tools/collect_evidence.py` 重新绑定；再复验。详细命令与结果保存在 `analysis/` 下的 JSON 记录中。
 
 ## 构建
 
@@ -40,6 +40,8 @@ python -X utf8 tools/verify_analysis.py
 python -X utf8 tools/build_module.py --check-inputs
 python -X utf8 tools/build_module.py
 ```
+
+仅验证候选时使用 `python -X utf8 tools/build_module.py --stage-only`，产物留在构建目录，不替换现有发行文件。发行提交、源码刷新、归档和清理共用一把锁。替换失败时回滚已替换的文件；若进程被强制结束、还原失败或收到锁清理告警，先检查 `module/build/.release-transaction.lock`、该次构建的 `delivery-backup-*` 与 `destinations.json`，确认没有运行中的事务并核对提交状态后再清理锁。分析复验同理，锁在 `analysis/.analysis-reports.lock`；单独运行 `compare_apks.py` 只写预览，正式报告用 `verify_analysis.py`。
 
 构建 APK 写入 `release/`，源码 ZIP、补丁、`.idsig` 和验证 JSON 写入 `analysis/release_artifacts/`，中间产物写入 `module/build/`。构建脚本会运行 JVM/fixture 测试并验证产物。发行和设备验收的具体步骤见 [`module/README.md`](module/README.md)。
 
@@ -57,4 +59,4 @@ python -X utf8 tools/rollback_module.py
 
 原始 APK、发行产物、提取分析目录、构建目录、依赖缓存和签名材料按 `.gitignore` 规则留在本地或排除于版本控制。临时分析下载文件及 Python 缓存不属于项目文档或源码。
 
-`release/` 只保留最新 APK，其他发行资料归档到 `analysis/release_artifacts/`，不删除历史资料。旧 APK 清理使用 `tools/clean_release.ps1` 先预览绝对路径，确认后加 `-Apply` 执行；整理旧布局可用 `tools/organize_release.ps1` 先预览、确认后移动文件。操作不涉及 `store_apk/` 样本。原始 `icon.png` 留在本地，裁剪后的图标资源可纳入版本库。
+`release/` 只保留当前版本 APK。优先使用 `tools/organize_release.ps1` 预览，将旧 APK 和发行旁文件归档到 `analysis/release_artifacts/`，不删除资料；确认目标后再加 `-Apply`。只有明确要删除而非归档时才使用 `tools/clean_release.ps1`，同样先预览再确认。操作不涉及 `store_apk/` 样本。原始 `icon.png` 留在本地，裁剪后的图标资源可纳入版本库。

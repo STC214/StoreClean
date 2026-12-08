@@ -671,5 +671,565 @@
         "stderr": ""
       }
     ]
+  },
+  {
+    "file": "store_apk\\device_4.131.10\\base.apk",
+    "analysis_directory": "analysis\\work_4.131.10",
+    "copy": "analysis\\work_4.131.10\\input.apk",
+    "bytes": 69139707,
+    "sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc",
+    "unchanged": true,
+    "zip_integrity": "passed",
+    "dex": [
+      {
+        "name": "classes.dex",
+        "sha256": "4dd402ecd19329f2f910051be7ab5543bb38e5854bcffca2a41a5cdc9e513ac0",
+        "strings": 91145
+      },
+      {
+        "name": "classes2.dex",
+        "sha256": "e1f0751ac33904cfa4f2590e50e6069e90b06041f3255365e1bdcb8ff3bba2b0",
+        "strings": 50377
+      },
+      {
+        "name": "classes3.dex",
+        "sha256": "f5ce42902a806c0c8e91f56864b409d2fa56b7063f2b8f0eb7224fabfd267555",
+        "strings": 46514
+      },
+      {
+        "name": "classes4.dex",
+        "sha256": "4f4d72e00703588c4805724180e5195f31953f17189573bd8209001e0b80bc56",
+        "strings": 58370
+      },
+      {
+        "name": "classes5.dex",
+        "sha256": "d3704cdbdd3b540032e3fe50f3c42d926a73c28213523756af5137c511719bc4",
+        "strings": 81032
+      },
+      {
+        "name": "classes6.dex",
+        "sha256": "33dd7bf57e1ba4302703505336d5d3a929350597f423cc96a179b295eab1825f",
+        "strings": 81108
+      },
+      {
+        "name": "classes7.dex",
+        "sha256": "6f41f51079d048a25e0bce85075f47e2582dbeab34c94b80c889e8dcf6ba0314",
+        "strings": 15075
+      }
+    ],
+    "commands": [
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "badging",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\badging.txt",
+        "stderr": "",
+        "stdout_sha256": "7e6e3a61071991f12166c3325643ba71a64624d6e9ac783ea6a9bcd8241da175",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "--values",
+          "resources",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\resources.txt",
+        "stderr": "",
+        "stdout_sha256": "49f2249a220ee74e5ac0347f7409d5eb69980ec75914aaf4b362ae30dbf7fd68",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "xmltree",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk",
+          "AndroidManifest.xml"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\manifest.txt",
+        "stderr": "",
+        "stdout_sha256": "1ce3895ebf7c67bc15511700a0d7e4f664312a323a214b2d0903b712dee65dbe",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-jar",
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\lib\\apksigner.jar",
+          "verify",
+          "--verbose",
+          "--print-certs",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\signature.txt",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "e03d8f867dab66359a32b486468931e62b791c7f342d246dec7011ea53395358",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.business_ui.settings.function.FunctionSettingsFragment",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\FunctionSettingsFragment.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "691e397e8fe144786a7d313427f2b16a1aca204bd360ff5f2cbc3a65abe54582",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.business_ui.settings.PreferenceHelperKt",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\PreferenceHelperKt.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "dfa508ed59f200ee925bda2e2e2cb81183f730ac805ebb5e5951895aa3491aef",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.util.SettingsUtils",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\SettingsUtils.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "2c41051e10736122fbbf0d0030fadee0cc13305ebbabc52d971419b14226f731",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.util.OrchardEntranceManager",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\OrchardEntranceManager.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "7b40ab18898494a739faf9340256d54542d96ccad0c26eb8b2bb2500d726a095",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.util.PrefUtils",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\PrefUtils.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "700abf5fe9a843a2ea349ec3bad0128951e586f4c608e10eb418ffb1ad2ecbbb",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.model.PageConfig",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\PageConfig.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "efaaaabfbbf703ae4a400fe74fd95f4a1c4cb4bd55e4544e744da0571f8b78f7",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.incentive.orchard.OrchardSdkHelper",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\OrchardSdkHelper.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "dc8e246859514479c7c61c3b83be1ccfa52a62fb5a96133f5e071fe01843d15b",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.incentive.IncentiveSDKHelper",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\IncentiveSDKHelper.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "738b626938b4fb76f74e83de389989412e27b0804dff82dde9b19ab8f68bfe59",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.incentive.IncentiveRouter",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\IncentiveRouter.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "af6770be079fdb1458c7aaa4b490950ded7b71434f6029c3bebc1075c556ded6",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.business_ui.main.MarketTabActivity",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\MarketTabActivity.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "07a2f7accb2e3e4b5ff00f1d361202ff19eda2962a03c4cbb9030670e75e99f7",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.business_ui.main.home.NativeHomePagePagerFragment",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\NativeHomePagePagerFragment.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "7a677daff1bf7ea25834ffec4ecaddfc28b7c79fab6191e170b5ad2a57f868ae",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.business_ui.main.home.HomeFeatureTabFragment",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\HomeFeatureTabFragment.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "cb9382238607fc9e8185bf250e206ab1c1a936c82874a6b72fc3a20ace109f56",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.widget.MainSearchContainer",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\MainSearchContainer.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "b82bbd4c0bf56cc030392853229175f57823dc996dd30709605060a37edab151",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.ui.DoubleTabProxyActivityWrapper",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\DoubleTabProxyActivityWrapper.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "bfe3b4d401bf4907384b443e3721b3069dc3455fa776fb3e06e20a2bfced55a6",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.ui.entrance.EntranceView",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\EntranceView.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "e6c547c2119e9afabcf548854ca9f57d7b1fe0a931522a0e56a24232e9d05091",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.util.EntranceManager",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\EntranceManager.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "ce9ccbeb3230441152da5aa441bd34a61446a2d298cd06205d482de7a63b699f",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.util.EntranceConfig",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\EntranceConfig.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "f04f49686d08eb142ddc5cbd46c8921c5d97b7569f468b140ace5f2a6fd8aca1",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "androidx.preference.Preference",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\Preference.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "bd66bf49b73c923360a45d89b2ce44bd513a36f3fb66111451698105f1268a7e",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "androidx.preference.TwoStatePreference",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\TwoStatePreference.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "7d3553c067f6d612b741feae046d2fb8edcb2b46d7b7a273b20789b954a1ac51",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "com.xiaomi.market.business_ui.settings.recommend.RecommendSettingsFragment",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\RecommendSettingsFragment.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "b9bb0c586c276d30b7ca3430b9d4ebabbfd07727e39e43069af76750a79a22e1",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "java",
+          "-Dcom.android.sdklib.toolsdir=F:/Android/Sdk/cmdline-tools/latest",
+          "-classpath",
+          "F:/Android/Sdk/cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+          "com.android.tools.apk.analyzer.ApkAnalyzerCli",
+          "dex",
+          "code",
+          "--class",
+          "androidx.preference.g",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\PreferenceLookupOwner.smali",
+        "stderr": "Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=F:\\Temp\n",
+        "stdout_sha256": "7fd6fa79cab2236f16ec940909594703b0c10aa9ec11613cfd272e404386b729",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "xmltree",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk",
+          "res/bzf.xml"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\function_settings.xmltree.txt",
+        "stderr": "",
+        "stdout_sha256": "dcf6700141ee29043fb376194f7b9db950b3532e03f13f57a93f991841ea9cf3",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "xmltree",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk",
+          "res/UPr.xml"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\main_search_container.xmltree.txt",
+        "stderr": "",
+        "stdout_sha256": "0d1b8d96ce075b7d1b00e28258f9352ebd7f187eb7ba69304f8a6701aad294da",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "xmltree",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk",
+          "res/i4B.xml"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\native_main_search_box_layout.xmltree.txt",
+        "stderr": "",
+        "stdout_sha256": "e0d5d9b67a99c5391d9d5a653f51343e78e869de5112c89c5793029583203d1d",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      },
+      {
+        "command": [
+          "F:\\Android\\Sdk\\build-tools\\36.1.0\\aapt.exe",
+          "dump",
+          "xmltree",
+          "F:\\Project\\07_Androd\\11_APK_Store\\analysis\\work_4.131.10\\input.apk",
+          "res/NEr.xml"
+        ],
+        "exit_code": 0,
+        "stdout_path": "analysis\\work_4.131.10\\recommend_settings.xmltree.txt",
+        "stderr": "",
+        "stdout_sha256": "df51870bb017b938963b3aae0514251a7559039baa3033415d3aa73425b800f9",
+        "sample_sha256": "c40d2f8f3b495cda1ad164b2038d96e6b71e0ac4a06376f0a8036d2a173706dc"
+      }
+    ]
   }
 ]
