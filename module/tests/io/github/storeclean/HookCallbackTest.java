@@ -12,6 +12,7 @@ public final class HookCallbackTest {
         checkPreferenceCallbacks(true);
         checkPersonalizedRow();
         checkAdaptiveDiscoveryAndCallbacks();
+        checkRegisteredLateRowChanges();
         checkRowPersistenceTypeGuard();
         checkHiddenSwitchVisibility();
         checkIndependentHookBatches();
@@ -101,14 +102,7 @@ public final class HookCallbackTest {
         bind.setAccessible(true);
         java.util.List<Object> bindings = new java.util.ArrayList<>();
         bind.invoke(null, bindings, AdaptiveRow.class, AdaptiveSwitch.class, selected);
-        Map<String, XC_MethodHook> hooks = new java.util.HashMap<>();
-        for (Object binding : bindings) {
-            java.lang.reflect.Field method = binding.getClass().getDeclaredField("method");
-            java.lang.reflect.Field hook = binding.getClass().getDeclaredField("callback");
-            method.setAccessible(true);
-            hook.setAccessible(true);
-            hooks.put(((Method) method.get(binding)).getName(), (XC_MethodHook) hook.get(binding));
-        }
+        Map<String, XC_MethodHook> hooks = callbacksByName(bindings);
         AdaptiveSwitch row = new AdaptiveSwitch(Policy.PERSONALIZED_KEY);
         AdaptiveRow nonBoolean = new AdaptiveRow(Policy.PERSONALIZED_KEY);
         AdaptiveSwitch ambiguous = new AdaptiveSwitch(duplicate);
@@ -128,6 +122,50 @@ public final class HookCallbackTest {
         require(Boolean.FALSE.equals(probe(read, retained, true, null).result)
                 && !probe(read, missing, true, null).skipped, "discovery limits underlying reads");
         System.out.println("PASS adaptive: moved/reordered/late row, duplicate and removed keys, targeted storage and UI");
+    }
+
+    private static void checkRegisteredLateRowChanges() throws Throwable {
+        Method bind = StoreHooks.class.getDeclaredMethod("addPreferenceBindings", java.util.List.class,
+                ClassLoader.class, Map.class, boolean.class, boolean.class);
+        bind.setAccessible(true);
+        for (boolean snapshot : new boolean[] {false, true}) {
+            java.util.List<Object> bindings = new java.util.ArrayList<>();
+            bind.invoke(null, bindings, StoreHooks.class.getClassLoader(), Policy.preferences(snapshot), snapshot, false);
+            Map<String, XC_MethodHook> hooks = callbacksByName(bindings);
+            Object orchard = new androidx.preference.TwoStatePreference("pref_key_orchard");
+            Object privacy = new androidx.preference.TwoStatePreference(Policy.PERSONALIZED_KEY);
+            for (Object row : new Object[] {orchard, privacy,
+                    new androidx.preference.TwoStatePreference(Policy.SECURITY_KEY),
+                    new androidx.preference.Preference("pref_key_orchard")}) {
+                boolean locked = row == orchard || (row == privacy && snapshot);
+                XC_MethodHook.MethodHookParam param = new XC_MethodHook.MethodHookParam();
+                param.thisObject = row;
+                param.args = new Object[] {true};
+                if (hooks.containsKey("setEnabled")) {
+                    hooks.get("setEnabled").probeBefore(param);
+                }
+                require(param.args[0].equals(!locked), "late re-enable must respect registered profile");
+                param.args[0] = true;
+                if (hooks.containsKey("callChangeListener")) {
+                    hooks.get("callChangeListener").probeBefore(param);
+                }
+                require(param.skipped == locked && (!locked || Boolean.FALSE.equals(param.result)),
+                        "replaced listener must not bypass registered profile");
+            }
+        }
+        System.out.println("PASS registered rows stay locked on late re-enable and listener replacement");
+    }
+
+    private static Map<String, XC_MethodHook> callbacksByName(java.util.List<Object> bindings) throws Exception {
+        Map<String, XC_MethodHook> hooks = new java.util.HashMap<>();
+        for (Object binding : bindings) {
+            java.lang.reflect.Field method = binding.getClass().getDeclaredField("method");
+            java.lang.reflect.Field hook = binding.getClass().getDeclaredField("callback");
+            method.setAccessible(true);
+            hook.setAccessible(true);
+            hooks.put(((Method) method.get(binding)).getName(), (XC_MethodHook) hook.get(binding));
+        }
+        return hooks;
     }
 
     private static void checkHiddenSwitchVisibility() {

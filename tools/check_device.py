@@ -74,10 +74,33 @@ def settings_focused(output):
                for line in output.splitlines() if "mCurrentFocus=" in line)
 
 
+def visible_nodes(root):
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.get("visible-to-user", "true") == "false":
+            continue
+        bounds = node.get("bounds")
+        if bounds is not None:
+            match = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", bounds)
+            if not match:
+                continue
+            left, top, right, bottom = map(int, match.groups())
+            if right <= left or bottom <= top:
+                continue
+        if node.tag == "node":
+            yield node
+        pending.extend(reversed(node))
+
+
+def is_switch(node):
+    return node.get("package") == MARKET and (node.get("checkable") == "true" or
+           node.get("resource-id", "").endswith((":id/checkbox", ":id/checkbox_widget", ":id/switch_widget")))
+
+
 def check_settings_nodes(xml, expected_text):
-    nodes = [node for node in ET.fromstring(xml).iter("node") if node.get("package") == MARKET]
-    controls = [node for node in nodes if node.get("checkable") == "true" or
-                node.get("resource-id", "").endswith((":id/checkbox", ":id/checkbox_widget", ":id/switch_widget"))]
+    nodes = [node for node in visible_nodes(ET.fromstring(xml)) if node.get("package") == MARKET]
+    controls = [node for node in nodes if is_switch(node)]
     if not controls:
         raise ValueError("No app-store switch controls in the captured viewport")
     text = {node.get("text") for node in nodes}
@@ -98,10 +121,7 @@ def switch_expectation(value):
 def check_switch_rows(xml, expectations):
     root = ET.fromstring(xml)
     parents = {child: parent for parent in root.iter() for child in parent}
-
-    def is_switch(node):
-        return node.get("package") == MARKET and (node.get("checkable") == "true" or
-               node.get("resource-id", "").endswith((":id/checkbox", ":id/checkbox_widget", ":id/switch_widget")))
+    shown = set(visible_nodes(root))
 
     def is_title(node):
         return node.get("package") == MARKET and node.get("resource-id", "").endswith(":id/title")
@@ -110,7 +130,7 @@ def check_switch_rows(xml, expectations):
     for label, checked, enabled in expectations:
         matched = []
         for title in root.iter("node"):
-            if title.get("text") != label or not (is_title(title) or is_switch(title)):
+            if title not in shown or title.get("text") != label or not (is_title(title) or is_switch(title)):
                 continue
             row = title
             while row.tag == "node" and row.get("package") == MARKET:
@@ -120,7 +140,7 @@ def check_switch_rows(xml, expectations):
                     break
                 if any(node is not title and is_title(node) for node in row.iter("node")):
                     break
-                controls = [node for node in row.iter("node") if is_switch(node)
+                controls = [node for node in row.iter("node") if node in shown and is_switch(node)
                             and not any(is_switch(child) for child in list(node.iter("node"))[1:])]
                 if len(controls) > 1:
                     break
@@ -196,8 +216,20 @@ def main():
     records = []
     completed = False
     failure = None
+    baseline = None
+    baseline_verified = False
     ui_check = {"verified": False, "viewport_asserted": False, "reason": "Not a settings stage"}
     wants_settings = args.stage in ("settings", "settings-bottom")
+    upgrade = {"install": "not_started", "force_stop": "not_started", "relaunch": "not_started",
+               "installed_apk_verified": False} if args.stage == "upgrade" else None
+
+    def persist():
+        record = {"stage": args.stage, "time_utc": datetime.now(timezone.utc).isoformat(), "serial": args.serial,
+                  "completed": completed, "requested_apk": str(apk), "requested_apk_sha256": expected,
+                  "commands": records, "ui": ui_check, "failure": failure, "upgrade": upgrade,
+                  "baseline_backup": {**baseline, "verified": baseline_verified} if baseline is not None else None,
+                  "scope": "No app data clearing; actual switch values and operability are not inferred from the viewport check"}
+        write_json(directory / (args.stage + "-commands.json"), record)
 
     def run(arguments, required=True, timeout=ADB_TIMEOUT):
         command = ["adb", "-s", args.serial] + arguments
@@ -225,22 +257,51 @@ def main():
         if not settings_focused(focus["stdout"]):
             raise RuntimeError("Settings is not foreground; skipping settings capture or interaction")
 
+    def upgrade_step(step, arguments, *, evidence=None, timeout=ADB_TIMEOUT):
+        upgrade[step] = "in_progress"
+        persist()
+        try:
+            result = run(arguments, timeout=timeout)
+            if evidence is not None and evidence not in result["stdout"].splitlines():
+                raise RuntimeError(f"Upgrade step {step} did not report {evidence!r}")
+        except BaseException:
+            # Delivery or a state change may have occurred before the reply was lost.
+            upgrade[step] = "unconfirmed"
+            raise
+        upgrade[step] = "reported_success"
+        persist()
+
+    def installed_module_path():
+        package = run(["shell", "pm", "path", "io.github.storeclean"])
+        paths = package_paths(package["stdout"])
+        if len(paths) != 1:
+            raise RuntimeError("Expected standalone module APK")
+        return paths[0]
+
+    def installed_module_digest(path):
+        record = run(["shell", "sha256sum", path])
+        fields = record["stdout"].split()
+        if fields[1:] != [path] or not re.fullmatch(r"[0-9a-f]{64}", fields[0]):
+            raise RuntimeError("Installed module APK hash output is invalid")
+        return fields[0]
+
     try:
         if args.stage == "before":
-            package = run(["shell", "pm", "path", "io.github.storeclean"])
-            paths = package_paths(package["stdout"])
-            for index, path in enumerate(paths):
-                run(["pull", path, str(directory / f"installed-module-before-{index}.apk")],
-                    timeout=INSTALL_TIMEOUT)
-        if args.stage == "upgrade":
+            path = installed_module_path()
+            digest = installed_module_digest(path)
+            backup = directory / "installed-module-before-0.apk"
+            baseline = {"device_path": path, "expected_sha256": digest, "artifact": backup.name}
+            run(["pull", path, str(backup)], timeout=INSTALL_TIMEOUT)
+            with backup.open("rb") as stream:
+                baseline["artifact_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+            if baseline["artifact_sha256"] != digest:
+                raise RuntimeError("Baseline APK backup differs from the installed APK")
+        if upgrade is not None:
             candidate = prepare_install(apk, expected, directory, records)
-            installed = run(["install", "-r", str(candidate)], timeout=INSTALL_TIMEOUT)
-            if "Success" not in installed["stdout"].splitlines():
-                raise RuntimeError("Install did not report Success")
-            run(["shell", "am", "force-stop", "com.xiaomi.market"])
-            start = run(["shell", "am", "start", "-W", "-n", "com.xiaomi.market/.ui.DefaultLauncherIcon"])
-            if "Status: ok" not in start["stdout"].splitlines():
-                raise RuntimeError("Module installed, but app-store relaunch did not report Status: ok")
+            upgrade_step("install", ["install", "-r", str(candidate)], evidence="Success", timeout=INSTALL_TIMEOUT)
+            upgrade_step("force_stop", ["shell", "am", "force-stop", "com.xiaomi.market"])
+            upgrade_step("relaunch", ["shell", "am", "start", "-W", "-n", "com.xiaomi.market/.ui.DefaultLauncherIcon"],
+                         evidence="Status: ok")
             time.sleep(5)
         if wants_settings:
             ui_check["reason"] = "Settings evidence not yet verified"
@@ -262,15 +323,11 @@ def main():
             result["stdout"] = "\n".join(line for line in result["stdout"].splitlines()
                                              if "versionName=" in line or "versionCode=" in line)
             result["output_filter"] = "versionName/versionCode only (includes disabled system package if present)"
-        module = run(["shell", "pm", "path", "io.github.storeclean"])
-        module_paths = package_paths(module["stdout"])
-        if len(module_paths) != 1:
-            raise RuntimeError("Expected standalone module APK")
-        module_hash = run(["shell", "sha256sum", module_paths[0]])
-        if args.stage != "before":
-            reported = module_hash["stdout"].split()
-            if not reported or reported[0] != expected:
-                raise RuntimeError("Installed APK differs from release")
+        if args.stage != "before" and installed_module_digest(installed_module_path()) != expected:
+            raise RuntimeError("Installed APK differs from release")
+        if upgrade is not None:
+            upgrade["installed_apk_verified"] = True
+            persist()
         paths = run(["shell", "pm", "path", "com.xiaomi.market"])
         for path in package_paths(paths["stdout"]):
             run(["shell", "su", "-c", "sha256sum " + shlex.quote(path)])
@@ -316,18 +373,19 @@ def main():
             ui_check["verified"] = args.stage == "settings" or ui_check["viewport_asserted"]
             ui_check["reason"] = "Settings foreground and controls observed" if ui_check["verified"] else (
                 "Settings verified; supply --expect-text or --expect-switch to verify the bottom viewport")
+        if baseline is not None:
+            path = installed_module_path()
+            if path != baseline["device_path"] or installed_module_digest(path) != baseline["expected_sha256"]:
+                raise RuntimeError("Baseline APK changed during device capture")
+            baseline_verified = True
         completed = True
-    except Exception as error:
+    except BaseException as error:
         failure = str(error)
         if wants_settings:
             ui_check["reason"] = failure
         raise
     finally:
-        record = {"stage": args.stage, "time_utc": datetime.now(timezone.utc).isoformat(),
-                  "completed": completed, "requested_apk": str(apk), "requested_apk_sha256": expected,
-                  "commands": records, "ui": ui_check, "failure": failure,
-                  "scope": "No app data clearing; actual switch values and operability are not inferred from the viewport check"}
-        write_json(directory / (args.stage + "-commands.json"), record)
+        persist()
     print(f"RECORDED {directory / (args.stage + '-commands.json')}")
     for record in records:
         if "StoreClean]" in record.get("stdout", ""):

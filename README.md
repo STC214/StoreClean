@@ -4,7 +4,7 @@ StoreClean 是一个面向 Android 应用商店的 LSPosed 模块。项目目标
 
 **旧版兼容记录**：4.126.10、4.126.s.1、4.126.s.2、4.127.11 使用原有策略，屏蔽左侧水果活动入口、固定 15 个功能设置开关，安全检测保持原逻辑。2026-10-15，1.1.0 已在 4.127.11 上确认入口消失、开关正常；见 [`analysis/COMPATIBILITY_1.1.0.md`](analysis/COMPATIBILITY_1.1.0.md)。历史审查范围见 [`analysis/REVIEW_2026-10-15.md`](analysis/REVIEW_2026-10-15.md)。
 
-**StoreClean 1.1.8**：4.131.10 保留 13 项关闭锁定。隐藏项只读显示按控件实例和页面管理，离开页面时恢复原生显示状态；同名非开关控件不受布尔持久化拦截。未登记 4.x 仍按设置键逐项适配。见 [模块说明](module/README.md)。
+**StoreClean 1.1.9**：4.131.10 保留 13 项关闭锁定，修复页面后续启用控件或更换监听器时可能解除操作限制的问题。隐藏项只读显示按控件实例和页面管理；同名非开关不受拦截。未登记 4.x 仍按设置键逐项适配。见 [模块说明](module/README.md)。
 
 ## 项目结构
 
@@ -17,7 +17,7 @@ StoreClean 是一个面向 Android 应用商店的 LSPosed 模块。项目目标
 
 ## 环境要求
 
-- Python 3
+- Python 3.12 或更新版本
 - JDK（`javac`、`java`、`jar`）
 - Android SDK；构建脚本当前指向 `F:/Android/Sdk`，使用 Android 35 平台和 Build Tools 36.1.0
 - 构建正式升级包需存在项目现有签名材料 `module/signing/storeclean-dev.jks`。密钥不纳入版本库。
@@ -41,7 +41,7 @@ python -X utf8 tools/build_module.py --check-inputs
 python -X utf8 tools/build_module.py
 ```
 
-仅验证候选时使用 `python -X utf8 tools/build_module.py --stage-only`，产物留在构建目录，不替换现有发行文件。发行提交、源码刷新、归档和清理共用一把锁。替换失败时回滚已替换的文件；若进程被强制结束、还原失败或收到锁清理告警，先检查 `module/build/.release-transaction.lock`、该次构建的 `delivery-backup-*` 与 `destinations.json`，确认没有运行中的事务并核对提交状态后再清理锁。分析复验同理，锁在 `analysis/.analysis-reports.lock`；单独运行 `compare_apks.py` 只写预览，正式报告用 `verify_analysis.py`。
+仅验证候选时使用 `python -X utf8 tools/build_module.py --stage-only`，产物留在构建目录，不替换现有发行文件。正式构建不会覆盖相同版本的 APK；发行新包请先提高版本，已有版本若只刷新归档则使用 `--refresh-sources`。发行提交、源码刷新、归档和清理共用一把锁。替换失败时回滚已替换的文件；若进程被强制结束、还原失败或收到锁清理告警，先检查 `module/build/.release-transaction.lock`、该次构建的 `delivery-backup-*` 与 `destinations.json`，确认没有运行中的事务并核对提交状态后再清理锁。分析复验同理，锁在 `analysis/.analysis-reports.lock`；单独运行 `compare_apks.py` 只写预览，正式报告用 `verify_analysis.py`。
 
 构建 APK 写入 `release/`，源码 ZIP、补丁、`.idsig` 和验证 JSON 写入 `analysis/release_artifacts/`，中间产物写入 `module/build/`。构建脚本会运行 JVM/fixture 测试并验证产物。发行和设备验收的具体步骤见 [`module/README.md`](module/README.md)。
 

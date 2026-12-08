@@ -30,6 +30,7 @@ MANIFEST = ET.parse(MODULE / "AndroidManifest.xml").getroot()
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 VERSION = MANIFEST.attrib[ANDROID_NS + "versionName"]
 VERSION_CODE = int(MANIFEST.attrib[ANDROID_NS + "versionCode"])
+BUILD_STEP_TIMEOUT = 300
 RECORDS = []
 
 
@@ -48,6 +49,31 @@ def compilation_inputs():
 def require_matching_inputs(record):
     if record.get("compilation_inputs") != compilation_inputs():
         raise ValueError("APK inputs changed or snapshot missing; rebuild instead of refreshing sources")
+
+
+def jvm_outputs(work):
+    def fail(error):
+        raise error
+
+    outputs = {}
+    for name in ("tests", "classes"):
+        root = work / name
+        if root.is_symlink() or root.is_junction() or not root.is_dir():
+            raise ValueError(f"Missing or redirected JVM outputs: {root}")
+        files = {}
+        for folder, directories, filenames in root.walk(on_error=fail):
+            for entry in directories + filenames:
+                path = folder / entry
+                if path.is_symlink() or path.is_junction():
+                    raise ValueError(f"Redirected JVM outputs: {path}")
+                if entry in filenames:
+                    if not path.is_file():
+                        raise ValueError(f"Unexpected JVM output: {path}")
+                    files[path.relative_to(root).as_posix()] = sha256(path)
+        if not files:
+            raise ValueError(f"Empty JVM outputs: {root}")
+        outputs[name] = dict(sorted(files.items()))
+    return outputs
 
 
 def create_work_directory():
@@ -75,7 +101,22 @@ def promote_locked(staging, release):
         if sha256(staging / name) != record[key + "_sha256"]:
             raise ValueError("Staged artifact hash mismatch: " + name)
     artifacts = release.parent / "analysis/release_artifacts"
+    prior_record = artifacts / verification.name
+    current_apk = release / names["apk"]
+    archived_apk = artifacts / names["apk"]
+    previous = [path for path in (current_apk, archived_apk) if path.exists() or path.is_symlink()]
+    if previous or prior_record.exists() or prior_record.is_symlink():
+        if (len(previous) != 1 or prior_record.is_symlink() or not prior_record.is_file()
+                or previous[0].is_symlink() or not previous[0].is_file()):
+            raise ValueError(f"Release history for {VERSION} is incomplete or inconsistent")
+        expected = json.loads(prior_record.read_text(encoding="utf-8")).get("apk_sha256")
+        if sha256(previous[0]) != expected:
+            raise ValueError(f"Release history for {VERSION} is incomplete or inconsistent")
+        raise ValueError(f"New version required: {VERSION} already has a verified APK. "
+                         "Use --stage-only or --refresh-sources without replacing it.")
     sidecar = staging / (stem + ".apk.idsig")
+    if sidecar.exists() and not record.get("idsig_sha256"):
+        raise ValueError("Staged signature sidecar has no verification hash")
     if record.get("idsig_sha256") is not None and sha256(sidecar) != record["idsig_sha256"]:
         raise ValueError("Staged signature sidecar hash mismatch")
     # APK and its verification record are committed last. A failed replacement restores its predecessors.
@@ -91,7 +132,14 @@ def promote_locked(staging, release):
 
 def run(command):
     command = [str(part) for part in command]
-    result = subprocess.run(command, cwd=ROOT, capture_output=True)
+    try:
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=BUILD_STEP_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        record = {"command": command, "status": "timed_out", "exit_code": None,
+                  "timeout_seconds": error.timeout, "stdout": (error.stdout or b"").decode("utf-8", errors="replace"),
+                  "stderr": (error.stderr or b"").decode("utf-8", errors="replace")}
+        RECORDS.append(record)
+        raise RuntimeError(record) from error
     record = {
         "command": command,
         "exit_code": result.returncode,
@@ -138,7 +186,8 @@ def preflight_locked():
         "OrchardEntranceManager": ["isOpen()Z", "reopen()V"],
         "EntranceManager": ["getEntranceConfig()Lcom/xiaomi/market/util/EntranceConfig;", "needShowAnimation()Z"],
         "EntranceView": ["bindView(Landroid/content/Context;Ljava/lang/String;)V", "onFinishInflate()V"],
-        "Preference": ["getPersistedBoolean(Z)Z", "persistBoolean(Z)Z"],
+        "Preference": ["getPersistedBoolean(Z)Z", "persistBoolean(Z)Z", "setEnabled(Z)V",
+                       "callChangeListener(Ljava/lang/Object;)Z"],
         "TwoStatePreference": ["setChecked(Z)V"],
         "FunctionSettingsFragment": [
             "onPreferenceChange(Landroidx/preference/Preference;Ljava/lang/Object;)Z",
@@ -170,9 +219,8 @@ def preflight_locked():
             contracts = {key: list(value) for key, value in required.items()
                          if key not in {"EntranceManager", "EntranceView"}}
             contracts["OrchardEntranceManager"].append("isUserSwitchOn()Z")
-            contracts["Preference"].extend(["getKey()Ljava/lang/String;", "setEnabled(Z)V",
-                "setVisible(Z)V", "isVisible()Z", "isEnabled()Z", "notifyChanged()V",
-                "callChangeListener(Ljava/lang/Object;)Z"])
+            contracts["Preference"].extend(["getKey()Ljava/lang/String;", "setVisible(Z)V",
+                "isVisible()Z", "isEnabled()Z", "notifyChanged()V"])
             contracts["RecommendSettingsFragment"] = contracts["FunctionSettingsFragment"]
             contracts["PreferenceLookupOwner"] = [
                 "addPreferencesFromResource(I)V", "setPreferencesFromResource(ILjava/lang/String;)V",
@@ -203,7 +251,7 @@ def preflight_locked():
             assert any(method.endswith(" " + signature) for method in launches), signature
         count += len(launches) + len(h5)
         if pair in LEGACY:
-            assert count == 29 + len(launches) + len(h5)
+            assert count == 31 + len(launches) + len(h5)
         checked_versions.add(pair)
         verified.append({"version": version["version"], "analysis_generation": comparisons["generation"],
                          "mandatory_hook_signatures": count,
@@ -247,6 +295,28 @@ def source_paths():
     return sorted(sources)
 
 
+def source_snapshot():
+    return {path.relative_to(ROOT).as_posix(): sha256(path) for path in source_paths()}
+
+
+def require_source_snapshot(expected):
+    current = source_snapshot()
+    if current != expected:
+        changed = sorted(name for name in current.keys() | expected.keys() if current.get(name) != expected.get(name))
+        raise ValueError("Source inputs changed; build a new candidate: " + ", ".join(changed))
+
+
+def verify_source_archive(path, expected):
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        if len(names) != len(expected) or set(names) != set(expected):
+            raise ValueError("Candidate source archive has unexpected or missing files")
+        for name, digest in expected.items():
+            with archive.open(name) as source:
+                if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+                    raise ValueError(f"Candidate source archive does not match the snapshot: {name}")
+
+
 def write_patch(destination):
     sources = source_paths()
     patch = []
@@ -255,7 +325,7 @@ def write_patch(destination):
         if path.suffix.lower() == ".png":
             # Native Git emits an applyable binary patch; exit 1 means a difference exists.
             result = subprocess.run(["git", "diff", "--no-index", "--binary", "--", "/dev/null", name],
-                                    cwd=ROOT, capture_output=True)
+                                    cwd=ROOT, capture_output=True, timeout=BUILD_STEP_TIMEOUT)
             assert result.returncode == 1 and b"GIT binary patch" in result.stdout
             patch.append(result.stdout.decode("utf-8"))
         else:
@@ -331,6 +401,7 @@ def main():
         refresh_sources()
         return
     input_snapshot = compilation_inputs()
+    full_source_snapshot = source_snapshot()
     run([sys.executable, "-X", "utf8", "tools/test_regressions.py", "-v"])
     work = create_work_directory()
     release = ROOT / "release"
@@ -347,10 +418,12 @@ def main():
     run(["javac"] + flags + ["-cp", str(ANDROID) + ";" + str(API), "-d", work / "classes"] + sources)
     test_classpath = ";".join(str(path) for path in (work / "tests", work / "classes", ANDROID, API))
     run(["javac"] + flags + ["-cp", str(work / "classes") + ";" + str(ANDROID) + ";" + str(API), "-d", work / "tests"] + fixtures + tests)
+    output_snapshot = jvm_outputs(work)
     run(["java", "-cp", test_classpath, "io.github.storeclean.PolicyTest"])
     for behavior in ("baseline", "enabled"):
         run(["java", "-cp", test_classpath, "io.github.storeclean.RuntimeFixtureTest", behavior])
     run(["java", "-cp", test_classpath, "io.github.storeclean.HookCallbackTest"])
+    require_source_snapshot(full_source_snapshot)
     run(["jar", "cf", work / "bytecode.jar", "-C", work / "classes", "."])
     run(["java", "-cp", BUILD_TOOLS / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "24", "--lib", ANDROID, "--classpath", API, "--output", work / "dex", work / "bytecode.jar"])
     run([BUILD_TOOLS / "aapt.exe", "package", "-f", "-M", MODULE / "AndroidManifest.xml", "-S", MODULE / "res", "-A", MODULE / "assets", "-I", ANDROID, "-F", work / "unsigned.apk"])
@@ -375,7 +448,7 @@ def main():
         assert "android:icon" in manifest["stdout"] and "android:roundIcon" in manifest["stdout"]
         assert badging["stdout"].count("application-icon-") >= 5
     predecessor_version = {
-        "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4", "1.1.4": "1.1.3",
+        "1.1.9": "1.1.8", "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4", "1.1.4": "1.1.3",
         "1.1.3": "1.1.2", "1.1.2": "1.1.1", "1.1.1": "1.1.0",
     }.get(VERSION, "1.0.0")
     predecessor = release / f"storeclean-{predecessor_version}.apk"
@@ -423,14 +496,17 @@ def main():
     with zipfile.ZipFile(source_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in files:
             archive.write(path, path.relative_to(ROOT).as_posix())
-    with zipfile.ZipFile(source_zip) as archive:
-        assert archive.testzip() is None
+    verify_source_archive(source_zip, full_source_snapshot)
     assert original_hashes == {name: sha256(ROOT / name) for name in original_hashes}
     assert compilation_inputs() == input_snapshot, "APK sources changed during the build; rebuild required"
+    if jvm_outputs(work) != output_snapshot:
+        raise ValueError("JVM outputs changed during the build; rebuild required")
     record = {
         "version": VERSION,
         "work_directory": str(work),
         "compilation_inputs": input_snapshot,
+        "source_inputs": full_source_snapshot,
+        "jvm_outputs": output_snapshot,
         "version_code": VERSION_CODE,
         "channel": "release",
         "debuggable": False,
@@ -456,12 +532,13 @@ def main():
         "artifact_directory": str(staging if args.stage_only else ARTIFACTS),
     }
     verification = staging / ("storeclean-" + VERSION + "-verification.json")
-    verification.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    assert json.loads(verification.read_text(encoding="utf-8"))["apk_sha256"] == sha256(apk)
     with analysis_lock(ROOT):
         comparison, _ = verified_inventory(ROOT)
         if comparison["generation"] != targets[0]["analysis_generation"]:
             raise ValueError("Verified analysis changed during the build; rebuild required")
+        require_source_snapshot(full_source_snapshot)
+        write_json(verification, record)
+        assert json.loads(verification.read_text(encoding="utf-8"))["apk_sha256"] == sha256(apk)
         if not args.stage_only:
             promote_release(staging, release)
     print(f"BUILT {record['apk']}\nSHA256 {record['apk_sha256']}\nVERIFIED "

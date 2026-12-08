@@ -41,7 +41,7 @@
 
 ## 发行状态与验证边界
 
-- 正式版：StoreClean 1.1.1，versionCode 4，产物 `release/storeclean-1.1.1.apk`；新增图标并补强接口结构校验，原固定开关策略与入口阻断目标不变。
+- 当前版本：StoreClean 1.1.9，versionCode 12，产物 `release/storeclean-1.1.9.apk`；已登记版本加入控件重新启用与变更监听保护，原开关策略与入口阻断目标不变。
 - 保留原包名和签名，支持覆盖更新；发行包显式关闭调试。补齐新版果树重载和 H5 入口拦截。
 - 0.1.0 在应用商店 4.126.10 上已获得用户视觉确认及主进程 34 个 Hook 初始化日志，见 `analysis/RUNTIME_VALIDATION.md`。
 - 1.1.0 已在当前手机的 4.127.11 上覆盖安装，主进程 37 个 Hook 注册成功；用户确认水果入口消失、设置开关正常。见 `analysis/COMPATIBILITY_1.1.0.md`。

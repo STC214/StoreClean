@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-import zipfile
 from datetime import datetime, timezone
 
 import build_module
@@ -30,10 +29,9 @@ def workspace_path(value, within=ROOT):
 
 def candidate_inputs(verification):
     work = workspace_path(verification["work_directory"], ROOT / "module/build")
-    tests, classes = work / "tests", work / "classes"
-    for directory in (tests, classes):
-        if not directory.is_dir() or directory.is_symlink():
-            raise ValueError(f"Missing isolated JVM outputs: {directory}; build a new candidate")
+    expected = verification.get("jvm_outputs")
+    if not expected or build_module.jvm_outputs(work) != expected:
+        raise ValueError("Candidate JVM outputs do not match their verification record; build a new candidate")
     paths = {key: workspace_path(verification[key]) for key in ("apk", "patch", "source_zip")}
     sidecar = workspace_path(verification["artifact_directory"]) / (paths["apk"].name + ".idsig")
     for key, path in {**paths, "idsig": sidecar}.items():
@@ -42,15 +40,12 @@ def candidate_inputs(verification):
     return paths, work
 
 
-def assert_source_archive(archive):
-    expected = {path.relative_to(ROOT).as_posix(): path for path in build_module.source_paths()}
-    with zipfile.ZipFile(archive) as result:
-        names = result.namelist()
-        if len(names) != len(expected) or set(names) != set(expected) or result.testzip() is not None:
-            raise ValueError("Candidate source archive has unexpected, missing or corrupt files")
-        for name, path in expected.items():
-            if result.read(name) != path.read_bytes():
-                raise ValueError(f"Candidate source archive is out of date: {name}")
+def assert_source_archive(archive, verification):
+    expected = verification.get("source_inputs")
+    if not expected:
+        raise ValueError("Build-time source snapshot missing; build a new candidate")
+    build_module.require_source_snapshot(expected)
+    build_module.verify_source_archive(archive, expected)
 
 
 def main():
@@ -91,7 +86,7 @@ def main():
         result["apk_sha256"] = verification["apk_sha256"]
         build_module.require_matching_inputs(verification)
         paths, work = candidate_inputs(verification)
-        assert_source_archive(paths["source_zip"])
+        assert_source_archive(paths["source_zip"], verification)
         targets = build_module.preflight()
         if targets != verification.get("static_hook_validation"):
             raise ValueError("Static analysis generation or contracts changed; build a new candidate")
@@ -113,7 +108,7 @@ def main():
             ET.parse(path)
         build_module.require_matching_inputs(verification)
         candidate_inputs(verification)
-        assert_source_archive(paths["source_zip"])
+        assert_source_archive(paths["source_zip"], verification)
         if build_module.sha256(verification_path) != verification_digest or build_module.preflight() != targets:
             raise ValueError("Candidate identity changed during review")
         result["passed"] = True

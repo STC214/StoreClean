@@ -77,10 +77,13 @@ def main():
 
 
 def inspect_locked():
+    if not __debug__:
+        raise RuntimeError("Run APK inventory without Python optimization")
     output = ROOT / "analysis"
     output.mkdir(exist_ok=True)
     inventory_path = output / "inventory.json"
     entries = json.loads(inventory_path.read_text(encoding="utf-8")) if inventory_path.exists() else []
+    initial_count = len(entries)
     for apk in sorted((ROOT / "store_apk").glob("*.apk")):
         known = next((entry for entry in entries if ROOT / entry["file"] == apk), None)
         if known:
@@ -109,7 +112,7 @@ def inspect_locked():
             capture_cached(command, directory / name, directory / "evidence_commands.json", commands, original_hash)
         hits = []
         dex_inventory = []
-        with zipfile.ZipFile(apk) as archive:
+        with zipfile.ZipFile(copy) as archive:
             corrupt = archive.testzip()
             if corrupt:
                 raise ValueError(f"Corrupt archive member: {corrupt}")
@@ -119,20 +122,23 @@ def inspect_locked():
                     strings = list(dex_strings(data))
                     dex_inventory.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "strings": len(strings)})
                     hits.extend({"dex": name, "string": value} for value in strings if KEYWORDS.search(value))
-        (directory / "dex_hits.json").write_text(json.dumps(hits, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        write_json(directory / "dex_hits.json", hits)
         resources = (directory / "resources.txt").read_text(encoding="utf-8", errors="replace").splitlines()
         resource_hits = []
         for index, line in enumerate(resources):
             if KEYWORDS.search(line):
                 resource_hits.append("\n".join(resources[max(0, index - 3):index + 2]))
-        (directory / "resource_hits.txt").write_text("\n\n".join(resource_hits) + "\n", encoding="utf-8")
+        atomic_write(directory / "resource_hits.txt", ("\n\n".join(resource_hits) + "\n").encode("utf-8"))
         with apk.open("rb") as source:
             final_hash = hashlib.file_digest(source, "sha256").hexdigest()
         assert original_hash == final_hash, "Original APK changed"
-        entry = {"file": str(apk.relative_to(ROOT)), "analysis_directory": str(directory.relative_to(ROOT)), "copy": str(copy.relative_to(ROOT)), "bytes": apk.stat().st_size, "sha256": original_hash, "unchanged": True, "zip_integrity": "passed", "dex": dex_inventory, "commands": commands, "dex_hits": len(hits)}
+        with copy.open("rb") as source:
+            assert hashlib.file_digest(source, "sha256").hexdigest() == original_hash, "Analysis copy changed"
+        entry = {"file": str(apk.relative_to(ROOT)), "analysis_directory": str(directory.relative_to(ROOT)), "copy": str(copy.relative_to(ROOT)), "bytes": copy.stat().st_size, "sha256": original_hash, "unchanged": True, "zip_integrity": "passed", "dex": dex_inventory, "commands": commands, "dex_hits": len(hits)}
         entries.append(entry)
         print(f"{apk.name}: sha256={original_hash}; dex={len(dex_inventory)}; hits={len(hits)}; unchanged=True")
-    inventory_path.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if len(entries) != initial_count or not inventory_path.exists():
+        write_json(inventory_path, entries)
 
 
 if __name__ == "__main__":

@@ -395,6 +395,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             addAdaptiveRowBindings(plan, preference, state, preferences);
             return;
         }
+        addRowGuards(plan, preference, state, preferences);
         Class<?> fragment = Class.forName(
                 "com.xiaomi.market.business_ui.settings.function.FunctionSettingsFragment", false, loader);
         addPreferenceFragmentBindings(plan, fragment, preference, state, preferences);
@@ -426,6 +427,11 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                 lockAdaptiveRow(param.thisObject, state, preferences);
             }
         });
+        addRowGuards(plan, preference, state, preferences);
+    }
+
+    private static void addRowGuards(List<Binding> plan, Class<?> preference, Class<?> state,
+            Map<String, Boolean> preferences) throws Exception {
         add(plan, preference.getDeclaredMethod("setEnabled", boolean.class), new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {

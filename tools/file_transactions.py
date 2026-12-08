@@ -11,18 +11,19 @@ from pathlib import Path
 
 
 def atomic_write(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".storeclean-", delete=False) as output:
-        staged = Path(output.name)
-        try:
-            output.write(data)
-        except BaseException:
-            output.close()
-            staged.unlink(missing_ok=True)
-            raise
+    staged = None
     try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".storeclean-", delete=False) as output:
+            staged = Path(output.name)
+            output.write(data)
         staged.replace(path)
-    finally:
-        staged.unlink(missing_ok=True)
+    except BaseException as failure:
+        if staged is not None:
+            try:
+                staged.unlink(missing_ok=True)
+            except OSError as error:
+                failure.add_note(f"Temporary file cleanup failed for {staged}: {error}")
+        raise
 
 
 def write_json(path, value):
