@@ -91,6 +91,19 @@ public final class Policy {
         return SNAPSHOT_VERSION.equals(name);
     }
 
+    static boolean allowsUpdateOrdering(String name, long code) {
+        if (usesSnapshot(name)) {
+            return code == SNAPSHOT_CODE;
+        }
+        // Nearby builds on the same app branch are candidates, not verified matches.
+        return name != null && name.matches("4\\.131\\.(?:1[1-9]|[2-9][0-9])")
+                && code > SNAPSHOT_CODE && code <= SNAPSHOT_CODE + 999;
+    }
+
+    static boolean allowsUpdateConfirmation(String name, long code) {
+        return usesSnapshot(name) && code == SNAPSHOT_CODE;
+    }
+
     public static Map<String, Boolean> preferences(boolean snapshot) {
         return snapshot ? SNAPSHOT_PREFERENCES : PREFERENCES;
     }

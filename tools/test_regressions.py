@@ -82,7 +82,7 @@ class BuildTests(unittest.TestCase):
 
             def run(command):
                 commands.append(command)
-                if command[-1] == "io.github.storeclean.HookCallbackTest":
+                if command[-1] == "io.github.storeclean.UpdateOrderTest":
                     fixture.write_text("class Case { boolean changed; }", encoding="utf-8")
                 if command[0] == "jar":
                     raise AssertionError("Packaging started after test fixture changed")
@@ -94,7 +94,7 @@ class BuildTests(unittest.TestCase):
                     patch("sys.argv", ["build_module.py", "--stage-only"]), \
                     self.assertRaisesRegex(ValueError, "Source inputs changed"):
                 build_module.main()
-            self.assertEqual(commands[-1][-1], "io.github.storeclean.HookCallbackTest")
+            self.assertEqual(commands[-1][-1], "io.github.storeclean.UpdateOrderTest")
             self.assertFalse(list(root.rglob("*-verification.json")))
 
     def test_atomic_write_flush_failure_preserves_destination_and_cleans_temporary_file(self):

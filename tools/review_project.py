@@ -93,7 +93,7 @@ def main():
         run([sys.executable, "-X", "utf8", "tools/test_regressions.py", "-v"])
         classpath = ";".join(map(str, (work / "tests", work / "classes", build_module.ANDROID, build_module.API)))
         for test in (("PolicyTest",), ("RuntimeFixtureTest", "baseline"),
-                     ("RuntimeFixtureTest", "enabled"), ("HookCallbackTest",)):
+                     ("RuntimeFixtureTest", "enabled"), ("HookCallbackTest",), ("UpdateOrderTest",)):
             run(["java", "-cp", classpath, "io.github.storeclean." + test[0], *test[1:]])
         signer = run(["java", "-jar", build_module.BUILD_TOOLS / "lib/apksigner.jar",
                       "verify", "--print-certs", paths["apk"]])

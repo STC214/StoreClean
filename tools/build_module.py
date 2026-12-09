@@ -286,7 +286,8 @@ def source_paths():
     sources.extend(path for path in (ROOT / "tools").glob("*.py"))
     sources.extend(path for path in (ROOT / "tools").glob("*.ps1"))
     sources.extend(ROOT / name for name in (
-        ".gitignore", "README.md", "CORE_REQUIREMENTS.md", "analysis/REPORT.md", "analysis/RUNTIME_VALIDATION.md",
+        ".gitignore", "README.md", "CORE_REQUIREMENTS.md", "FUNCTIONAL_CHECKLIST.md",
+        "analysis/REPORT.md", "analysis/RUNTIME_VALIDATION.md",
         "analysis/COMPATIBILITY_1.1.0.md",
         "analysis/REVIEW_2026-10-15.md",
     ))
@@ -423,6 +424,7 @@ def main():
     for behavior in ("baseline", "enabled"):
         run(["java", "-cp", test_classpath, "io.github.storeclean.RuntimeFixtureTest", behavior])
     run(["java", "-cp", test_classpath, "io.github.storeclean.HookCallbackTest"])
+    run(["java", "-cp", test_classpath, "io.github.storeclean.UpdateOrderTest"])
     require_source_snapshot(full_source_snapshot)
     run(["jar", "cf", work / "bytecode.jar", "-C", work / "classes", "."])
     run(["java", "-cp", BUILD_TOOLS / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "24", "--lib", ANDROID, "--classpath", API, "--output", work / "dex", work / "bytecode.jar"])
@@ -448,7 +450,8 @@ def main():
         assert "android:icon" in manifest["stdout"] and "android:roundIcon" in manifest["stdout"]
         assert badging["stdout"].count("application-icon-") >= 5
     predecessor_version = {
-        "1.1.9": "1.1.8", "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4", "1.1.4": "1.1.3",
+        "1.1.10": "1.1.9", "1.1.9": "1.1.8", "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4",
+        "1.1.4": "1.1.3",
         "1.1.3": "1.1.2", "1.1.2": "1.1.1", "1.1.1": "1.1.0",
     }.get(VERSION, "1.0.0")
     predecessor = release / f"storeclean-{predecessor_version}.apk"

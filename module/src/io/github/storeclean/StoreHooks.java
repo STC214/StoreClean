@@ -55,7 +55,8 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             boolean snapshot = Policy.usesSnapshot(info.versionName);
             LockProfile lock = installLockProfile(context, loader, registered, snapshot);
             int revealHooks = installVisibilityBindings(context, loader);
-            if (lock.hooks == 0 && revealHooks == 0) {
+            int updateHooks = installUpdateBindings(loader, info.versionName, info.versionCode);
+            if (lock.hooks == 0 && revealHooks == 0 && updateHooks == 0) {
                 XposedBridge.log(PREFIX + "no verified hooks for version=" + info.versionName);
                 return;
             }
@@ -74,6 +75,37 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             XposedBridge.log(PREFIX + "initialization aborted: " + failure);
             logCleanupFailures(failure);
         }
+    }
+
+    private static int installUpdateBindings(ClassLoader loader, String version, long code) {
+        int hooks = 0;
+        StoreUpdateHooks ordering = null;
+        if (Policy.allowsUpdateOrdering(version, code)) {
+            try {
+                ordering = StoreUpdateHooks.installOrdering(loader);
+                hooks++;
+                XposedBridge.log(PREFIX + "store update ordering active: " + version
+                        + (Policy.usesSnapshot(version) ? " (registered)" : " (structure matched)"));
+            } catch (Exception | LinkageError unavailable) {
+                XposedBridge.log(PREFIX + "store update ordering skipped: " + unavailable);
+                logCleanupFailures(unavailable);
+            }
+        }
+        if (Policy.allowsUpdateConfirmation(version, code)) {
+            if (ordering == null) {
+                XposedBridge.log(PREFIX + "store app confirmation skipped: verified ordering is unavailable");
+                return hooks;
+            }
+            try {
+                ordering.installConfirmation(loader);
+                hooks++;
+                XposedBridge.log(PREFIX + "store app confirmation active: " + version);
+            } catch (Exception | LinkageError unavailable) {
+                XposedBridge.log(PREFIX + "store app confirmation skipped: " + unavailable);
+                logCleanupFailures(unavailable);
+            }
+        }
+        return hooks;
     }
 
     private LockProfile installLockProfile(Context context, ClassLoader loader, boolean registered, boolean snapshot) {
