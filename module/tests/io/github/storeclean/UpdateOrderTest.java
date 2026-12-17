@@ -45,17 +45,20 @@ public final class UpdateOrderTest {
         budget.observe(ACTIVE); // A native event can occur while another check is already scheduled.
         require(budget.allow(UNKNOWN) && budget.allow(UNKNOWN) && budget.allow(UNKNOWN)
                 && !budget.allow(UNKNOWN), "a known event must reset the budget even without scheduling a check");
-        require(Policy.allowsUpdateOrdering("4.131.10", 40008800)
-                && Policy.allowsUpdateOrdering("4.131.11", 40008801)
-                && Policy.allowsUpdateOrdering("4.131.99", 40009799), "known and adjacent patch candidates");
-        require(!Policy.allowsUpdateOrdering("4.131.10", 40008801)
-                && !Policy.allowsUpdateOrdering("4.131.11", 40008800)
-                && !Policy.allowsUpdateOrdering("4.131.11", 40009800)
-                && !Policy.allowsUpdateOrdering("4.132.11", 40008801)
-                && !Policy.allowsUpdateOrdering("4.131.100", 40008802), "reject version drift and other branches");
-        require(Policy.allowsUpdateConfirmation("4.131.10", 40008800)
-                && !Policy.allowsUpdateConfirmation("4.131.10", 40008801)
-                && !Policy.allowsUpdateConfirmation("4.131.11", 40008801), "confirmation stays on the verified APK version");
+        require(UpdateOrder.otherUpdatePackage(false, null) == null
+                && UpdateOrder.otherUpdatePackage(true, MARKET) == null
+                && "other.app".equals(UpdateOrder.otherUpdatePackage(true, "other.app")),
+                "ignore only ordinary installs and known Market tasks");
+        for (String missing : new String[] {null, "", "  "}) {
+            try {
+                UpdateOrder.otherUpdatePackage(true, missing);
+                throw new AssertionError("an unidentified update cannot be counted as clear");
+            } catch (IllegalStateException expected) {
+                require("Update task has no package name".equals(expected.getMessage()),
+                        "missing identity reaches the scheduler's UNKNOWN path");
+            }
+        }
+        checkUpdateProbeIgnoresVersionMetadata();
 
         Object prompt = new Prompt();
         require(UpdateOrder.isSelfConfirmation(Prompt.class, prompt, 4, true), "own install notice");
@@ -78,7 +81,33 @@ public final class UpdateOrderTest {
         require(!grant.consume(task), "a later selection cannot use a previous grant");
         checkDeferredTaskIdentity();
         checkNativeCancelDuringSelection();
-        System.out.println("PASS store update: FIFO, late enqueue, single/absent store, bounded retries, version and dialog gates");
+        System.out.println("PASS store update: FIFO, late enqueue, single/absent store, bounded retries, version-independent probe and dialog guards");
+    }
+
+    private static void checkUpdateProbeIgnoresVersionMetadata() throws Exception {
+        java.lang.reflect.Method bindings = StoreHooks.class.getDeclaredMethod(
+                "installUpdateBindings", ClassLoader.class, String.class, long.class);
+        bindings.setAccessible(true);
+        String handler = "com.xiaomi.market.business_core.downloadinstall.install.InstallManager$InstallHandler";
+        String[] names = {"4.131.10", "4.132.s.00", "4.131.10", "5.0", null};
+        long[] codes = {40008800, 40008820, 40008820, 50000000, 0};
+        for (int i = 0; i < names.length; i++) {
+            AssertionError probeReached = new AssertionError("fixture reached first structural check");
+            ClassLoader loader = new ClassLoader(UpdateOrderTest.class.getClassLoader()) {
+                @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                    if (handler.equals(name)) {
+                        throw probeReached;
+                    }
+                    return super.loadClass(name, resolve);
+                }
+            };
+            try {
+                bindings.invoke(null, loader, names[i], codes[i]);
+                throw new AssertionError("update probe not attempted for " + names[i] + " / " + codes[i]);
+            } catch (java.lang.reflect.InvocationTargetException result) {
+                require(result.getCause() == probeReached, "the update path must check the install handler first");
+            }
+        }
     }
 
     private static void checkNativeCancelDuringSelection() {

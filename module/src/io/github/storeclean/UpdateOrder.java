@@ -12,6 +12,16 @@ final class UpdateOrder {
 
     enum State { CLEAR, ACTIVE, UNKNOWN }
 
+    static String otherUpdatePackage(boolean update, String name) {
+        if (!update) {
+            return null;
+        }
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalStateException("Update task has no package name");
+        }
+        return Policy.TARGET.equals(name) ? null : name;
+    }
+
     static final class RetryBudget {
         private static final int MAX_UNKNOWN_RETRIES = 3;
         private int unknownAttempts;

@@ -324,6 +324,20 @@ public final class HookCallbackTest {
         } catch (java.lang.reflect.InvocationTargetException expected) {
             require(expected.getCause() instanceof NoSuchMethodException, "missing canonical rejection");
         }
+        try {
+            resolver.invoke(null, PartialSdk.class);
+            throw new AssertionError("partial SDK unexpectedly satisfies the full profile");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            require(expected.getCause() instanceof NoSuchMethodException, "the old adaptive resolver would drop all launches");
+        }
+        Method adaptive = StoreHooks.class.getDeclaredMethod("resolveAdaptiveOrchardMethods", Class.class);
+        adaptive.setAccessible(true);
+        java.util.List<?> remaining = (java.util.List<?>) adaptive.invoke(null, PartialSdk.class);
+        require(remaining.size() == 1 && remaining.contains(PartialSdk.class.getDeclaredMethod(
+                "launchOrchard", android.app.Activity.class)), "a valid orchard overload survives unrelated signature drift");
+        require(((java.util.List<?>) adaptive.invoke(null, NewSdk.class)).size() == 8,
+                "unchanged known orchard SDK keeps every compatible hook");
+        System.out.println("PASS adaptive orchard: retain valid sibling, skip invalid/default and non-orchard methods");
         System.out.println("PASS legacy orchard callbacks with host fakes: entrance hidden; 5/8 SDK methods resolved; malformed/missing contracts rejected");
     }
 
@@ -387,4 +401,11 @@ public final class HookCallbackTest {
         public void launchOrchard(android.app.Activity a, String b, String c, Integer d, Map<?, ?> e, boolean f, int g) {}
     }
     public static class MissingCanonical { public void launchOrchard(android.app.Activity a, int b) {} }
+    public static class PartialSdk {
+        public void launchOrchard(android.app.Activity a) {}
+        public void launchOrchard(android.app.Activity a, int b) {}
+        public void launchOrchardH5$app_release(android.app.Activity a) {}
+        public void launchOrchardH5$default(android.app.Activity a, String b, String c, Integer d, Map<?, ?> e) {}
+        public void launchOtherEvent(android.app.Activity a) {}
+    }
 }

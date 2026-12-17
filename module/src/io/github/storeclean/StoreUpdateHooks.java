@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-/** Queue ordering and the exact-version Market confirmation are independently registered. */
+/** Queue ordering and the Market-owned confirmation each verify their own runtime contract. */
 final class StoreUpdateHooks {
     private static final long RETRY_MILLIS = 3000;
     private static final String CORE = "com.xiaomi.market.business_core.downloadinstall.";
@@ -155,11 +155,10 @@ final class StoreUpdateHooks {
     }
 
     private String otherPackage(Object task) throws IllegalAccessException {
-        if (task == null || !update.getBoolean(task)) {
-            return null;
+        if (task == null) {
+            throw new IllegalStateException("Missing update task record");
         }
-        String pkg = (String) packageName.get(task);
-        return Policy.TARGET.equals(pkg) ? null : pkg;
+        return UpdateOrder.otherUpdatePackage(update.getBoolean(task), (String) packageName.get(task));
     }
 
     private void clearWait(Handler handler) {
@@ -223,6 +222,10 @@ final class StoreUpdateHooks {
         Class<?> base = Class.forName(CORE + "data.BaseDownloadInstallInfo", false, loader);
         if (!ResultReceiver.class.isAssignableFrom(receiver) || !base.isAssignableFrom(task)) {
             throw new IllegalStateException("Unexpected update prompt types");
+        }
+        Method showInstallDialog = method(select.getDeclaringClass(), "showInstallDialog", void.class, false, task);
+        if (!showInstallDialog.equals(receiver.getEnclosingMethod())) {
+            throw new IllegalStateException("Update receiver is not owned by the install dialog");
         }
         Field promptTask = field(receiver, "val$info", task);
         Field pkg = field(base, "packageName", String.class);

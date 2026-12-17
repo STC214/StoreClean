@@ -21,7 +21,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import org.xmlpull.v1.XmlPullParser;
 
-/** Registered versions and structurally compatible 4.x candidates; no direct storage edits. */
+/** Structurally verified Market bindings; no direct storage edits. */
 public final class StoreHooks implements IXposedHookLoadPackage {
     private static final String PREFIX = "[StoreClean] ";
     private boolean initialized;
@@ -47,13 +47,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         initialized = true;
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(Policy.TARGET, 0);
-            boolean registered = Policy.supports(info.versionName, info.versionCode);
-            if (!registered && !Policy.allowsStructuralProbe(info.versionName, info.versionCode)) {
-                XposedBridge.log(PREFIX + "unsupported version: " + info.versionName);
-                return;
-            }
-            boolean snapshot = Policy.usesSnapshot(info.versionName);
-            LockProfile lock = installLockProfile(context, loader, registered, snapshot);
+            LockProfile lock = installLockProfile(context, loader);
             int revealHooks = installVisibilityBindings(context, loader);
             int updateHooks = installUpdateBindings(loader, info.versionName, info.versionCode);
             if (lock.hooks == 0 && revealHooks == 0 && updateHooks == 0) {
@@ -63,10 +57,10 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             XposedBridge.log(PREFIX + "active version=" + info.versionName
                     + " hooks=" + (lock.hooks + revealHooks)
                     + " controlled writes=" + (lock.hooks == 0 ? "not verified" : "blocked")
-                    + " profile=" + (snapshot ? "snapshot-off-only" : registered ? "registered" : "adaptive")
-                    + " schema=" + (registered ? (snapshot ? "17" : "16") : "per-key")
-                    + " locked=" + lock.preferences.size() + " revealHooks=" + revealHooks);
-            if (!registered) {
+                    + " profile=" + lock.profile + " schema=" + lock.schema
+                    + " locked=" + lock.preferences.size() + " revealHooks=" + revealHooks
+                    + " updateHooks=" + updateHooks);
+            if ("adaptive".equals(lock.profile)) {
                 List<String> skipped = new ArrayList<>(Policy.preferences(true).keySet());
                 skipped.removeAll(lock.preferences.keySet());
                 XposedBridge.log(PREFIX + "adaptive confirmed=" + lock.preferences.keySet() + " skipped=" + skipped);
@@ -79,64 +73,76 @@ public final class StoreHooks implements IXposedHookLoadPackage {
 
     private static int installUpdateBindings(ClassLoader loader, String version, long code) {
         int hooks = 0;
-        StoreUpdateHooks ordering = null;
-        if (Policy.allowsUpdateOrdering(version, code)) {
-            try {
-                ordering = StoreUpdateHooks.installOrdering(loader);
-                hooks++;
-                XposedBridge.log(PREFIX + "store update ordering active: " + version
-                        + (Policy.usesSnapshot(version) ? " (registered)" : " (structure matched)"));
-            } catch (Exception | LinkageError unavailable) {
-                XposedBridge.log(PREFIX + "store update ordering skipped: " + unavailable);
-                logCleanupFailures(unavailable);
-            }
+        String build = version + " / " + code;
+        StoreUpdateHooks ordering;
+        try {
+            ordering = StoreUpdateHooks.installOrdering(loader);
+            hooks++;
+            XposedBridge.log(PREFIX + "store update ordering active: " + build + " (structure matched)");
+        } catch (Exception | LinkageError unavailable) {
+            XposedBridge.log(PREFIX + "store update ordering skipped: " + build + " (" + unavailable + ")");
+            logCleanupFailures(unavailable);
+            return 0; // No confirmation without a verified queue and task identity.
         }
-        if (Policy.allowsUpdateConfirmation(version, code)) {
-            if (ordering == null) {
-                XposedBridge.log(PREFIX + "store app confirmation skipped: verified ordering is unavailable");
-                return hooks;
-            }
-            try {
-                ordering.installConfirmation(loader);
-                hooks++;
-                XposedBridge.log(PREFIX + "store app confirmation active: " + version);
-            } catch (Exception | LinkageError unavailable) {
-                XposedBridge.log(PREFIX + "store app confirmation skipped: " + unavailable);
-                logCleanupFailures(unavailable);
-            }
+        try {
+            ordering.installConfirmation(loader);
+            hooks++;
+            XposedBridge.log(PREFIX + "store app confirmation active: " + build + " (structure matched)");
+        } catch (Exception | LinkageError unavailable) {
+            XposedBridge.log(PREFIX + "store app confirmation skipped: " + build + " (" + unavailable + ")");
+            logCleanupFailures(unavailable);
         }
         return hooks;
     }
 
-    private LockProfile installLockProfile(Context context, ClassLoader loader, boolean registered, boolean snapshot) {
-        try {
-            Map<String, Boolean> preferences;
-            if (registered) {
+    private LockProfile installLockProfile(Context context, ClassLoader loader) {
+        for (boolean snapshot : new boolean[] {true, false}) {
+            try {
                 validateSettingsSchema(context, snapshot);
                 if (snapshot) {
                     validatePersonalizedSetting(context);
                 }
-                preferences = Policy.preferences(snapshot);
-            } else {
-                preferences = discoverAdaptivePreferences(context);
+                Map<String, Boolean> preferences = Policy.preferences(snapshot);
+                int hooks = installBindings(resolve(loader, snapshot, false, preferences));
+                return new LockProfile(hooks, preferences, snapshot ? "snapshot-off-only" : "verified-legacy",
+                        snapshot ? "17" : "16");
+            } catch (Exception | LinkageError unavailable) {
+                XposedBridge.log(PREFIX + (snapshot ? "17" : "16") + "-key lock profile skipped: " + unavailable);
+                logCleanupFailures(unavailable);
+                if (unavailable.getSuppressed().length != 0) {
+                    return LockProfile.empty(); // Avoid stacking a fallback on hooks that may not have been removed.
+                }
             }
+        }
+        try {
+            Map<String, Boolean> preferences = discoverAdaptivePreferences(context);
             if (!preferences.isEmpty()) {
-                return new LockProfile(installBindings(resolve(loader, snapshot, !registered, preferences)), preferences);
+                int hooks = installBindings(resolve(loader, false, true, preferences));
+                hooks += installAdaptiveExtras(loader, preferences);
+                return new LockProfile(hooks, preferences, "adaptive", "per-key");
             }
         } catch (Exception | LinkageError unavailable) {
             XposedBridge.log(PREFIX + "lock profile skipped: " + unavailable);
             logCleanupFailures(unavailable);
         }
-        return new LockProfile(0, Collections.emptyMap());
+        return LockProfile.empty();
     }
 
     private static final class LockProfile {
         final int hooks;
         final Map<String, Boolean> preferences;
+        final String profile;
+        final String schema;
 
-        LockProfile(int hooks, Map<String, Boolean> preferences) {
+        LockProfile(int hooks, Map<String, Boolean> preferences, String profile, String schema) {
             this.hooks = hooks;
             this.preferences = preferences;
+            this.profile = profile;
+            this.schema = schema;
+        }
+
+        static LockProfile empty() {
+            return new LockProfile(0, Collections.emptyMap(), "none", "none");
         }
     }
 
@@ -326,9 +332,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         add(plan, prefs.getDeclaredMethod("setBooleanSync", String.class, boolean.class, files),
                 preferenceWrite(preferences, true));
 
-        if (adaptive) {
-            addAdaptiveGetters(plan, loader, preferences);
-        } else {
+        if (!adaptive) {
             Class<?> settings = Class.forName("com.xiaomi.market.util.SettingsUtils", false, loader);
             for (Map.Entry<String, Boolean> entry : Policy.getters(snapshot).entrySet()) {
                 Method method = settings.getDeclaredMethod(entry.getKey());
@@ -341,25 +345,47 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         return plan;
     }
 
-    private static void addAdaptiveGetters(List<Binding> plan, ClassLoader loader, Map<String, Boolean> preferences) {
+    private static int installAdaptiveExtras(ClassLoader loader, Map<String, Boolean> preferences) {
+        List<Binding> plan = new ArrayList<>();
         for (Map.Entry<String, Boolean> entry : Policy.getters(true).entrySet()) {
             if (preferences.containsKey(AdaptiveTargets.keyForGetter(entry.getKey()))) {
-                addOptionalGetter(plan, loader, "com.xiaomi.market.util.SettingsUtils", entry.getKey(),
+                addOptionalBinding(plan, loader, "com.xiaomi.market.util.SettingsUtils", entry.getKey(),
                         entry.getValue());
             }
         }
         if (preferences.containsKey("pref_key_orchard")) {
-            addOptionalGetter(plan, loader, "com.xiaomi.market.util.OrchardEntranceManager", "isUserSwitchOn", false);
+            String owner = "com.xiaomi.market.util.OrchardEntranceManager";
+            addOptionalBinding(plan, loader, owner, "isUserSwitchOn", false);
+            addOptionalBinding(plan, loader, owner, "isOpen", false);
+            addOptionalBinding(plan, loader, owner, "reopen", null);
+            try {
+                Class<?> sdk = Class.forName("com.xiaomi.market.incentive.orchard.OrchardSdkHelper", false, loader);
+                for (Method launch : resolveAdaptiveOrchardMethods(sdk)) {
+                    add(plan, launch, constant(null));
+                }
+            } catch (Exception | LinkageError unavailable) {
+                XposedBridge.log(PREFIX + "adaptive orchard launch skipped: " + unavailable);
+            }
         }
+        int hooks = 0;
+        for (Binding binding : plan) {
+            try {
+                hooks += installBindings(Collections.singletonList(binding));
+            } catch (Exception | LinkageError unavailable) {
+                XposedBridge.log(PREFIX + "adaptive registration skipped: " + binding.method + " (" + unavailable + ")");
+                logCleanupFailures(unavailable);
+            }
+        }
+        return hooks;
     }
 
-    private static void addOptionalGetter(List<Binding> plan, ClassLoader loader, String owner,
-            String name, boolean value) {
+    private static void addOptionalBinding(List<Binding> plan, ClassLoader loader, String owner,
+            String name, Object value) {
         try {
             Class<?> type = Class.forName(owner, false, loader);
             add(plan, type.getDeclaredMethod(name), constant(value));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            XposedBridge.log(PREFIX + "adaptive getter skipped: " + name + " (" + unavailable + ")");
+            XposedBridge.log(PREFIX + "adaptive point skipped: " + name + " (" + unavailable + ")");
         }
     }
 
@@ -536,14 +562,32 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         }
         List<Method> methods = new ArrayList<>();
         for (Method method : sdk.getDeclaredMethods()) {
-            if (method.getName().equals("launchOrchard")
-                    || (method.getName().startsWith("launchOrchardH5")
-                        && !method.getName().endsWith("$default"))) {
+            if (isOrchardLaunch(method)) {
                 validateOrchardMethod(method);
                 methods.add(method);
             }
         }
         return methods;
+    }
+
+    private static List<Method> resolveAdaptiveOrchardMethods(Class<?> sdk) {
+        List<Method> methods = new ArrayList<>();
+        for (Method method : sdk.getDeclaredMethods()) {
+            if (isOrchardLaunch(method)) {
+                try {
+                    validateOrchardMethod(method);
+                    methods.add(method);
+                } catch (IllegalStateException changedSignature) {
+                    // An incompatible overload does not invalidate a verified sibling.
+                }
+            }
+        }
+        return methods;
+    }
+
+    private static boolean isOrchardLaunch(Method method) {
+        String name = method.getName();
+        return name.equals("launchOrchard") || (name.startsWith("launchOrchardH5") && !name.endsWith("$default"));
     }
 
     private static void validateOrchardMethod(Method method) {

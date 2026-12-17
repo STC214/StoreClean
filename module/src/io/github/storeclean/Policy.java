@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Version-gated, read-only overrides. A null result always means pass-through. */
+/** Structurally selected, read-only overrides. A null result always means pass-through. */
 public final class Policy {
     public static final String TARGET = "com.xiaomi.market";
     public static final String SECURITY_KEY = "pref_key_app_security_check";
@@ -16,8 +16,6 @@ public final class Policy {
     static final String PERSONALIZED_GETTER = "shouldShowPersonalizedRecommend";
     public static final Map<String, Boolean> PREFERENCES;
     public static final Map<String, Boolean> GETTERS;
-    private static final String SNAPSHOT_VERSION = "4.131.10";
-    private static final long SNAPSHOT_CODE = 40008800L;
     private static final Map<String, Boolean> SNAPSHOT_PREFERENCES;
     private static final Map<String, Boolean> SNAPSHOT_GETTERS;
 
@@ -79,50 +77,12 @@ public final class Policy {
 
     private Policy() {}
 
-    public static boolean supports(String name, long code) {
-        return ("4.126.10".equals(name) && code == 40007640L)
-                || ("4.126.s.1".equals(name) && code == 40007621L)
-                || ("4.126.s.2".equals(name) && code == 40007622L)
-                || ("4.127.11".equals(name) && code == 40007661L)
-                || (usesSnapshot(name) && code == SNAPSHOT_CODE);
-    }
-
-    public static boolean usesSnapshot(String name) {
-        return SNAPSHOT_VERSION.equals(name);
-    }
-
-    static boolean allowsUpdateOrdering(String name, long code) {
-        if (usesSnapshot(name)) {
-            return code == SNAPSHOT_CODE;
-        }
-        // Nearby builds on the same app branch are candidates, not verified matches.
-        return name != null && name.matches("4\\.131\\.(?:1[1-9]|[2-9][0-9])")
-                && code > SNAPSHOT_CODE && code <= SNAPSHOT_CODE + 999;
-    }
-
-    static boolean allowsUpdateConfirmation(String name, long code) {
-        return usesSnapshot(name) && code == SNAPSHOT_CODE;
-    }
-
     public static Map<String, Boolean> preferences(boolean snapshot) {
         return snapshot ? SNAPSHOT_PREFERENCES : PREFERENCES;
     }
 
     public static Map<String, Boolean> getters(boolean snapshot) {
         return snapshot ? SNAPSHOT_GETTERS : GETTERS;
-    }
-
-    /** Candidate only: the caller must validate the menu and every hook before registration. */
-    public static boolean allowsStructuralProbe(String name, long code) {
-        if (name == null || usesSnapshot(name) || code < 40000000L || code >= 50000000L) {
-            return false;
-        }
-        for (String known : new String[] {"4.126.10", "4.126.s.1", "4.126.s.2", "4.127.11"}) {
-            if (known.equals(name)) {
-                return false; // A known name with the wrong code must not bypass its gate.
-            }
-        }
-        return name.matches("4\\.\\d+\\.(?:s\\.)?\\d+");
     }
 
     public static int settingsGroup(String key) {
