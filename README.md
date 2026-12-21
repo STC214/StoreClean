@@ -2,11 +2,12 @@
 
 StoreClean 是一个面向 Android 应用商店的 LSPosed 模块，用于管理商店设置项和更新顺序。
 
-[下载 2.0.1](https://github.com/STC214/StoreClean/releases/tag/2.0.1) · [模块说明](module/README.md) · [功能清单](FUNCTIONAL_CHECKLIST.md) · [项目需求](CORE_REQUIREMENTS.md)
+[下载 2.1.1](https://github.com/STC214/StoreClean/releases/tag/2.1.1) · [模块说明](module/README.md) · [功能清单](FUNCTIONAL_CHECKLIST.md) · [项目需求](CORE_REQUIREMENTS.md)
 
-## 当前版本：2.0.1
+## 当前版本：2.1.1
 
 - **设置管理**：保留现有设置锁定和隐藏项显示规则。
+- **新增开关**：商店新手帮助，以及可按 LSPosed 作用域启用的跨应用推荐开关（包括下载管理小游戏推荐）。天气实时锁定不包含在本次发行 APK 中。
 - **更新排序**：当应用商店本身在更新队列中时，将它排到最后安装。
 - **商店自更新**：按当前商店的队列和提示点位适配，不以版本号作为启用门槛。仅自动继续已到队尾的商店任务自己的下载后提示，保留 Android 系统确认。
 

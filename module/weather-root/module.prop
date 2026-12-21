@@ -1,0 +1,6 @@
+id=storeclean_weather
+name=StoreClean Weather companion
+version=2.1.1
+versionCode=17
+author=StoreClean
+description=Reversible DE preference policy for two verified Weather switches. Applies only when Weather is not running.

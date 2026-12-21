@@ -13,6 +13,7 @@ public final class Policy {
     public static final String SECURITY_KEY = "pref_key_app_security_check";
     public static final String VIDEO_KEY = "pref_key_five_image_video_play";
     public static final String PERSONALIZED_KEY = "pref_key_personalized_recommend";
+    static final String NEW_USER_HELP_KEY = "pref_key_notification_new_user_help";
     static final String PERSONALIZED_GETTER = "shouldShowPersonalizedRecommend";
     public static final Map<String, Boolean> PREFERENCES;
     public static final Map<String, Boolean> GETTERS;

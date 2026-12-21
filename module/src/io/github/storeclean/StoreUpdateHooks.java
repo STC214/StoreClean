@@ -59,7 +59,8 @@ final class StoreUpdateHooks {
 
     static StoreUpdateHooks installOrdering(ClassLoader loader) throws ReflectiveOperationException {
         StoreUpdateHooks hooks = new StoreUpdateHooks(loader);
-        XposedBridge.hookMethod(hooks.select, hooks.selectHook());
+        java.util.Objects.requireNonNull(XposedBridge.hookMethod(hooks.select, hooks.selectHook()),
+                "Update queue hook returned no handle");
         return hooks;
     }
 
@@ -232,7 +233,7 @@ final class StoreUpdateHooks {
         Field update = field(base, "isUpdate", boolean.class);
         method(receiver, "onReceiveResult", void.class, false, int.class, android.os.Bundle.class);
         Method appPrompt = method(dialog, "showActivity", void.class, true, ResultReceiver.class, int.class);
-        XposedBridge.hookMethod(appPrompt, new XC_MethodHook() {
+        java.util.Objects.requireNonNull(XposedBridge.hookMethod(appPrompt, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) throws IllegalAccessException {
                 Object response = param.args[0];
                 int type = (Integer) param.args[1];
@@ -247,7 +248,7 @@ final class StoreUpdateHooks {
                     param.setResult(null);
                 }
             }
-        });
+        }), "Market confirmation hook returned no handle");
     }
 
     private static Method method(Class<?> type, String name, Class<?> result, boolean isStatic,

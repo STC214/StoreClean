@@ -281,7 +281,7 @@ def verified_inventory(root):
 
 def source_paths():
     sources = [MODULE / "AndroidManifest.xml", MODULE / ".gitignore"]
-    for directory in ("src", "tests", "fixtures", "res", "assets"):
+    for directory in ("src", "tests", "fixtures", "res", "assets", "weather-root"):
         sources.extend(path for path in (MODULE / directory).rglob("*") if path.is_file())
     sources.extend(path for path in (ROOT / "tools").glob("*.py"))
     sources.extend(path for path in (ROOT / "tools").glob("*.ps1"))
@@ -424,6 +424,7 @@ def main():
     for behavior in ("baseline", "enabled"):
         run(["java", "-cp", test_classpath, "io.github.storeclean.RuntimeFixtureTest", behavior])
     run(["java", "-cp", test_classpath, "io.github.storeclean.HookCallbackTest"])
+    run(["java", "-cp", test_classpath, "io.github.storeclean.AdRulesTest"])
     run(["java", "-cp", test_classpath, "io.github.storeclean.UpdateOrderTest"])
     require_source_snapshot(full_source_snapshot)
     run(["jar", "cf", work / "bytecode.jar", "-C", work / "classes", "."])
@@ -450,7 +451,7 @@ def main():
         assert "android:icon" in manifest["stdout"] and "android:roundIcon" in manifest["stdout"]
         assert badging["stdout"].count("application-icon-") >= 5
     predecessor_version = {
-        "2.0.1": "2.0.0", "2.0.0": "1.1.10", "1.1.10": "1.1.9", "1.1.9": "1.1.8", "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4",
+        "2.1.1": "2.0.1", "2.1.0": "2.0.1", "2.0.1": "2.0.0", "2.0.0": "1.1.10", "1.1.10": "1.1.9", "1.1.9": "1.1.8", "1.1.8": "1.1.7", "1.1.7": "1.1.6", "1.1.6": "1.1.5", "1.1.5": "1.1.4",
         "1.1.4": "1.1.3",
         "1.1.3": "1.1.2", "1.1.2": "1.1.1", "1.1.1": "1.1.0",
     }.get(VERSION, "1.0.0")
@@ -469,7 +470,8 @@ def main():
                       "identical_classes_dex": identical_dex}
     with zipfile.ZipFile(apk) as archive:
         assert archive.testzip() is None
-        assert archive.read("assets/xposed_init").decode("utf-8").strip() == "io.github.storeclean.StoreHooks"
+        assert archive.read("assets/xposed_init").decode("utf-8").splitlines() == [
+            "io.github.storeclean.StoreHooks", "io.github.storeclean.ScopedAdHooks"]
         assert archive.read("classes.dex").startswith(b"dex\n")
         assert not any("xposed-api" in name or name.endswith(".java") for name in archive.namelist())
         packaged_icons = [name for name in archive.namelist() if name.endswith("/ic_launcher.png")]

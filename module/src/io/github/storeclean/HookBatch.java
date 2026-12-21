@@ -14,7 +14,11 @@ final class HookBatch {
         List<Handle> installed = new ArrayList<>(plan.size());
         try {
             for (Binding binding : plan) {
-                installed.add(register.apply(binding));
+                Handle handle = register.apply(binding);
+                if (handle == null) {
+                    throw new IllegalStateException("Hook registration returned no rollback handle");
+                }
+                installed.add(handle);
             }
             return installed.size();
         } catch (RuntimeException | Error failure) {

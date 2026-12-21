@@ -1,6 +1,6 @@
 # StoreClean
 
-LSP / LSPosed 模块，包名 `io.github.storeclean`，作用域仅为小米应用商店 `com.xiaomi.market`。
+LSP / LSPosed 模块，包名 `io.github.storeclean`。商店功能仅作用于 `com.xiaomi.market`；其他应用由用户逐个启用作用域。
 
 ## 已核对的历史样本
 
@@ -113,3 +113,19 @@ powershell.exe -NoProfile -File tools/build_icon.ps1
 源码 ZIP 导出模块代码、测试、全部工具脚本及项目说明；复构建仍需本项目的 `analysis/` 证据、`store_apk/` 原件及本机 SDK/编译依赖与签名密钥。`.gitignore` 排除 APK 原件、发行包、提取证据、构建目录、依赖、密钥和缓存，保留源码与分析汇总。
 
 hook 跳过原方法的 API 语义参考：[XposedBridge 官方文档](https://api.xposed.info/reference/de/robv/android/xposed/XposedBridge.html)。本项目 APK 证据见 `analysis/REPORT.md`。
+
+## 2.1.1：商店新手帮助与跨应用推荐开关
+
+- 商店单独适配「新手帮助」开关；商店更新队列和推送总开关保持原策略。
+- LSPosed 中逐个选择作用域：系统设置、手机管家、垃圾清理、下载管理、主题、全局搜索、智能助理、日历。规则匹配已确认的包、资源键和读写接口，不按 App 版本号卡功能，也不按名称相似度猜测。部分混淆接口提供已核对的别名；点位结构不匹配时跳过并输出日志。
+- 全局搜索覆盖提示词、未安装应用推荐、热榜父级业务键和桌面组件热词；当前候选不修改榜单选择缓存，也未分别锁定「全网」「知乎」两项。WebView 热词弹层、浏览器未纳入。网站广告过滤、证书警告、本地常用应用保持原行为。
+- 关闭 LSPosed 作用域后重启对应应用进程可撤销内存覆盖。系统设置的个性化广告会写入系统设置值，手机管家的推荐项也可能持久化；如需原值，请在禁用对应作用域后再手动恢复。
+
+天气伴随模块是独立的实验性 root ZIP，本次发行不提供该 ZIP，也不包含天气实时锁定。当前天气 APK 无 DEX；伴随模块只在检查不到天气进程时写入「天气视频卡片」「内容推广」的两个布尔值，并保留原值用于回退。它不锁运行中的 UI，不改天气预警或提醒，也不停止应用或重启设备。检测到 APK 特征、存储结构或文件属性不符时停写。
+
+```text
+python -B -X utf8 tools/build_module.py --stage-only
+python -B -X utf8 tools/build_weather_root.py
+```
+
+天气手机端回退：先禁用天气伴随模块，退出天气并确认进程已结束（暂不卸载模块），以 root 执行 `sh /data/adb/modules/storeclean_weather/weather-lock.sh restore`。回退只恢复仍为受控值的两项。当前候选尚未完成设备安装及运行验收。

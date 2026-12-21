@@ -49,8 +49,9 @@ public final class StoreHooks implements IXposedHookLoadPackage {
             PackageInfo info = context.getPackageManager().getPackageInfo(Policy.TARGET, 0);
             LockProfile lock = installLockProfile(context, loader);
             int revealHooks = installVisibilityBindings(context, loader);
+            int notificationHooks = installNewUserHelp(context, loader);
             int updateHooks = installUpdateBindings(loader, info.versionName, info.versionCode);
-            if (lock.hooks == 0 && revealHooks == 0 && updateHooks == 0) {
+            if (lock.hooks == 0 && revealHooks == 0 && notificationHooks == 0 && updateHooks == 0) {
                 XposedBridge.log(PREFIX + "no verified hooks for version=" + info.versionName);
                 return;
             }
@@ -59,7 +60,7 @@ public final class StoreHooks implements IXposedHookLoadPackage {
                     + " controlled writes=" + (lock.hooks == 0 ? "not verified" : "blocked")
                     + " profile=" + lock.profile + " schema=" + lock.schema
                     + " locked=" + lock.preferences.size() + " revealHooks=" + revealHooks
-                    + " updateHooks=" + updateHooks);
+                    + " notificationHooks=" + notificationHooks + " updateHooks=" + updateHooks);
             if ("adaptive".equals(lock.profile)) {
                 List<String> skipped = new ArrayList<>(Policy.preferences(true).keySet());
                 skipped.removeAll(lock.preferences.keySet());
@@ -68,6 +69,27 @@ public final class StoreHooks implements IXposedHookLoadPackage {
         } catch (Throwable failure) {
             XposedBridge.log(PREFIX + "initialization aborted: " + failure);
             logCleanupFailures(failure);
+        }
+    }
+
+    private int installNewUserHelp(Context context, ClassLoader loader) {
+        try {
+            int id = context.getResources().getIdentifier("notification_settings", "xml", Policy.TARGET);
+            if (id == 0) {
+                return 0;
+            }
+            AdaptiveTargets targets = new AdaptiveTargets();
+            readSettingsXml(context, id, targets::observe);
+            if (!targets.switchKeys().contains(Policy.NEW_USER_HELP_KEY)) {
+                XposedBridge.log(PREFIX + "new-user help skipped: matching notification switch not found");
+                return 0;
+            }
+            return installBindings(resolve(loader, false, true,
+                    Collections.singletonMap(Policy.NEW_USER_HELP_KEY, false)));
+        } catch (Exception | LinkageError unavailable) {
+            XposedBridge.log(PREFIX + "new-user help skipped: " + unavailable);
+            logCleanupFailures(unavailable);
+            return 0;
         }
     }
 

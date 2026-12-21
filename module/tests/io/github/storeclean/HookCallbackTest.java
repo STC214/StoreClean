@@ -247,6 +247,21 @@ public final class HookCallbackTest {
             require(rolledBack.equals(java.util.Arrays.asList("display-two", "display-one")),
                     "partial visibility hooks undone in reverse order");
         }
+        try {
+            HookBatch.install(java.util.Arrays.asList("one", "missing"), name -> {
+                if ("missing".equals(name)) {
+                    return null;
+                }
+                active.add(name);
+                return name;
+            }, name -> {
+                require(name != null, "never unregister an absent hook handle");
+                active.remove(name);
+            });
+            throw new AssertionError("missing hook handle counted as success");
+        } catch (IllegalStateException expected) {
+            require(active.equals(java.util.Collections.singleton("lock")), "missing handle rolled back prior hooks");
+        }
         System.out.println("PASS failed optional registration rolls back only display hooks");
     }
 

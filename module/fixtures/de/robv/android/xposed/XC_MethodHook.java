@@ -19,9 +19,14 @@ public abstract class XC_MethodHook {
         public Object thisObject;
         public boolean skipped;
         public Object result;
+        public Throwable throwable;
+
+        public boolean hasThrowable() { return throwable != null; }
+        public Object getResult() { return result; }
 
         public void setResult(Object value) {
             result = value;
+            throwable = null;
             skipped = true;
         }
     }
